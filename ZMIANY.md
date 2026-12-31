@@ -1,5 +1,10 @@
 # Zmiany
 
+## 1.2.2
+- menedżer procesów rysuje tylko to, co się zmieniło, a gdy jest na innej zakładce, nic nie liczy
+- lista procesów zaczyna się od góry, także po zmianie kolejności
+- obok pamięci widać, ile zajmuje sam obraz (karty AMD)
+
 ## 1.2.1
 - małe okienka mają tytuł i krzyżyk, i otwierają się na środku ekranu
 - OrcaSlicer bez własnych przycisków okna, od razu w języku i motywie systemu
