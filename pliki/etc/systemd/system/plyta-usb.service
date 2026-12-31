@@ -1,0 +1,8 @@
+[Unit]
+Description=Sprawdzanie nowej płyty na USB
+After=klipper.service moonraker.service
+[Service]
+Type=oneshot
+User=drukarka
+ExecStartPre=/bin/sleep 6
+ExecStart=/usr/local/bin/sprawdz-plyte --samo

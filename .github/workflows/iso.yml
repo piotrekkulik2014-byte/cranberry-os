@@ -1,0 +1,25 @@
+name: Budowa ISO
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  iso:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Zwolnij miejsce
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+      - name: Zbuduj
+        run: sudo ./zbuduj.sh
+      - name: Wydaj
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --verify-tag --title "Cranberry OS ${TAG#v}" --notes-file ZMIANY.md
+          gh release upload "$TAG" cranberry-os-*.iso cranberry-os-*.iso.sha256 --clobber

@@ -1,0 +1,4 @@
+klipper https://github.com/Klipper3d/klipper.git 57330fa0a5b9e7d8ea73984a616f0a9f91470476
+moonraker https://github.com/Arksine/moonraker.git c390c46f04149ca5960b5bc40f4576573e1b0e66
+KlipperScreen https://github.com/KlipperScreen/KlipperScreen.git 2d0f1e6e94ab855f4dba974f688dc7d0637aee5b
+mainsail-config https://github.com/mainsail-crew/mainsail-config.git ff3869a621db17ce3ef660adbbd3fa321995ac42

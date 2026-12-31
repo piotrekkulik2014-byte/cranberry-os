@@ -1,0 +1,74 @@
+#!/home/drukarka/klippy-env/bin/python
+"""Szuka płyty z Klipperem na USB. Tylko pyta, kim jest: nic nie wgrywa, nie grzeje i nie rusza silnikami."""
+import glob, json, os, re, subprocess, sys, time, urllib.request
+import serial
+
+DOM = "/home/drukarka/printer_data/config/"; CFG, WYNIK = DOM + "printer.cfg", DOM + "plyta.txt"
+PREDKOSCI = (230400, 250000, 115200)
+PYTANIE = bytes([8, 0x10, 1, 0, 40])  # „identify”, pierwsze 40 bajtów
+
+
+def crc16(dane):
+    c = 0xffff
+    for b in dane:
+        b ^= c & 0xff; b ^= (b & 0x0f) << 4; c = ((b << 8) | (c >> 8)) ^ (b >> 4) ^ (b << 3)
+    return bytes([c >> 8 & 0xff, c & 0xff])
+
+
+def odpowiada(port, predkosc):
+    """Prawda, gdy na porcie jest Klipper i zgadza się prędkość."""
+    try:
+        with serial.Serial(port, predkosc, timeout=0.3, exclusive=True) as s:
+            time.sleep(0.3)
+            for _ in range(6):
+                s.reset_input_buffer(); s.write(b"\x7e" + PYTANIE + crc16(PYTANIE) + b"\x7e"); d = s.read(256)
+                for m in re.finditer(rb"[\x05-\x40][\x10-\x1f]", d):
+                    r = d[m.start():m.start() + m[0][0]]
+                    if len(r) == m[0][0] and r[-1:] == b"\x7e" and crc16(r[:-3]) == r[-3:-1]: return True
+    except (OSError, serial.SerialException) as e: print(f"  {e}")
+    return False
+
+
+def api(u):
+    with urllib.request.urlopen("http://127.0.0.1:7125" + u, timeout=5) as r: return json.load(r)["result"]
+
+
+def koniec(t, kod=0):
+    print(t)
+    with open(WYNIK, "w", encoding="utf-8") as f: f.write(time.strftime("%Y-%m-%d %H:%M\n") + t + "\n")
+    sys.exit(kod)
+
+
+def main():
+    samo = "--samo" in sys.argv; cfg = open(CFG, encoding="utf-8").read()
+    if samo and not re.search(r"^serial:.*(klipper_host_mcu|PODLACZ)", cfg, re.M): return  # drukarka już ustawiona
+    try:
+        if api("/printer/objects/query?print_stats")["status"]["print_stats"]["state"] in ("printing", "paused"): print("Trwa wydruk. Zrób to po nim."); return
+    except Exception: pass
+    porty = sorted(glob.glob("/dev/serial/by-id/*") or glob.glob("/dev/ttyUSB*") + glob.glob("/dev/ttyACM*"))
+    if not porty: koniec("Nie widzę płyty. Sprawdź kabel USB i czy drukarka jest włączona.", 1)
+    subprocess.run(["systemctl", "stop", "klipper"]); dobry = None
+    for p in porty:
+        print("Sprawdzam", p)
+        for v in PREDKOSCI:
+            if odpowiada(p, v): dobry = (p, v); break
+        if dobry: break
+    if not dobry:
+        subprocess.run(["systemctl", "start", "klipper"]); koniec("Widzę urządzenie USB, ale nie odpowiada jak Klipper:\n  " + "\n  ".join(porty) + "\nMoże mieć inne oprogramowanie albo nadal rozmawia z Nebulą.", 2)
+    nowa = re.sub(r"(^\[mcu\]\n)(.*?)(?=^\[|\Z)", lambda m: f"[mcu]\nserial: {dobry[0]}\nbaud: {dobry[1]}\nrestart_method: command\n\n", cfg, count=1, flags=re.M | re.S)
+    with open(CFG + ".kopia", "w", encoding="utf-8") as f: f.write(cfg)
+    with open(CFG, "w", encoding="utf-8") as f: f.write(nowa)
+    subprocess.run(["systemctl", "start", "klipper"]); print("Płyta odpowiada, łączę Klippera..."); info = {}
+    for _ in range(50):
+        time.sleep(2)
+        try: info = api("/printer/info")
+        except Exception: continue
+        if info.get("state") in ("ready", "error", "shutdown"): break
+    if info.get("state") == "ready":
+        m = api("/printer/objects/query?mcu")["status"]["mcu"]; koniec(f"Połączono!\nPort: {dobry[0]}\nPrędkość: {dobry[1]}\nUkład: {m.get('mcu_constants', {}).get('MCU')}\nKlipper na płycie: {m.get('mcu_version')}\nKlipper w systemie: {info.get('software_version')}")
+    with open(CFG, "w", encoding="utf-8") as f: f.write(cfg)
+    subprocess.run(["systemctl", "restart", "klipper"])
+    koniec(f"Płyta odpowiada ({dobry[0]}, {dobry[1]}), ale Klipper nie może z nią pracować:\n{info.get('state_message', 'brak odpowiedzi')}\n\nPoprzednie ustawienia wróciły.", 3)
+
+
+main()

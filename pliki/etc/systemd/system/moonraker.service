@@ -1,0 +1,15 @@
+[Unit]
+Description=Moonraker
+After=network.target klipper.service
+ConditionKernelCommandLine=!instalator
+[Service]
+User=drukarka
+SupplementaryGroups=moonraker-admin
+RemainAfterExit=yes
+WorkingDirectory=/home/drukarka/moonraker
+ExecStart=/home/drukarka/moonraker-env/bin/python -m moonraker -d /home/drukarka/printer_data
+Environment=PYTHONPATH=/home/drukarka/moonraker
+Restart=always
+RestartSec=10
+[Install]
+WantedBy=multi-user.target

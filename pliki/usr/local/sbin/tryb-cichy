@@ -1,0 +1,12 @@
+#!/bin/bash
+# tak: bez turbo i z oszczędnym procesorem; nie: jak fabrycznie
+C=/sys/devices/system/cpu
+w(){ [ -w "$1" ] && echo "$2" > "$1" 2>/dev/null; true; }
+if [ "$1" = tak ]; then
+  if [ -e $C/intel_pstate/no_turbo ]; then w $C/intel_pstate/no_turbo 1; elif [ -e $C/cpufreq/boost ]; then w $C/cpufreq/boost 0; fi
+  for p in $C/cpufreq/policy*; do M=$(cat $p/cpuinfo_max_freq 2>/dev/null || echo 0); N=$(cat $p/cpuinfo_min_freq 2>/dev/null || echo 0); L=$((M*55/100)); [ $L -lt 1400000 ] && L=1400000; [ $L -gt $M ] && L=$M; [ $L -gt $N ] && w $p/scaling_max_freq $L; done
+else
+  if [ -e $C/intel_pstate/no_turbo ]; then w $C/intel_pstate/no_turbo 0; elif [ -e $C/cpufreq/boost ]; then w $C/cpufreq/boost 1; fi
+  for p in $C/cpufreq/policy*; do [ -e $p/cpuinfo_max_freq ] && w $p/scaling_max_freq "$(cat $p/cpuinfo_max_freq)"; done
+fi
+exit 0

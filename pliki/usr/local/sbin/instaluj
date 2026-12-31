@@ -1,0 +1,99 @@
+#!/bin/bash
+# Instalator: pyta o dysk, nazwę, Wi-Fi i hasło, potem przepisuje system na dysk.
+export LANG=pl_PL.UTF-8 NEWT_COLORS='root=,black window=white,black border=yellow,black title=yellow,black textbox=white,black button=black,yellow listbox=white,black actlistbox=black,yellow actsellistbox=black,yellow entry=white,blue compactbutton=white,black'
+LOG=/var/log/instalator.log; T="Instalator Cranberry OS"
+setupcon --force 2>/dev/null; dmesg -n 1; clear
+info(){ whiptail --title "$T" --msgbox "$1" 0 72; }
+stop(){ info "Nie udało się: $1\n\nSzczegóły są w pliku $LOG.\nNaciśnij Enter, żeby spróbować od nowa."; umount -R /cel 2>/dev/null; exec "$0"; }
+zakoncz(){ whiptail --title "$T" --yes-button "Wyłącz komputer" --no-button "Wróć" --yesno "Przerwać instalację? Na dysku nic nie zostało zmienione." 0 72 && systemctl poweroff && sleep 60; }
+
+whiptail --title "$T" --yes-button "Dalej" --no-button "Wyłącz" --yesno "Zainstaluję tu Cranberry OS: Klipper, ekran i SSH.\n\nWybrany dysk zostanie CAŁY WYCZYSZCZONY, razem z Windowsem i plikami. Zanim pójdziesz dalej, upewnij się, że nie ma tam nic potrzebnego.\n\nDo końca pytań nic się nie zmieni." 0 72 || { systemctl poweroff; sleep 60; }
+
+# --- dysk: bez pendrive'a, z którego działamy ---
+Z=$(findmnt -no SOURCE /cdrom 2>/dev/null); NOSNIK="$(lsblk -no PKNAME "$Z" 2>/dev/null | head -1) $(basename "${Z:-brak}")"
+while true; do
+  L=(); while read -r N R M; do
+    [[ " $NOSNIK " == *" $N "* ]] && continue; [ "$(cat /sys/block/$N/ro)" = 1 ] && continue
+    B=$(lsblk -bdno SIZE /dev/$N); [ "$B" -lt 12000000000 ] && continue
+    W=""; lsblk -no FSTYPE /dev/$N | grep -qi ntfs && W="[jest tu Windows lub pliki] "; [ "$(cat /sys/block/$N/removable)" = 1 ] && W="$W[pendrive] "
+    L+=("/dev/$N" "$R  $W$M"); done < <(lsblk -dno NAME,SIZE,MODEL -e 1,2,7,11)
+  [ ${#L[@]} -eq 0 ] && { info "Nie widzę dysku, na który można zainstalować (minimum 12 GB)."; zakoncz; continue; }
+  DYSK=$(whiptail --title "$T" --cancel-button "Przerwij" --menu "Na który dysk zainstalować?\n\nCały wybrany dysk zostanie wyczyszczony." 0 74 0 "${L[@]}" 3>&1 1>&2 2>&3) || { zakoncz; continue; }
+  break
+done
+
+# --- nazwa ---
+while true; do
+  NAZWA=$(whiptail --title "$T" --nocancel --inputbox "Nazwa drukarki w sieci.\nMałe litery bez polskich znaków, cyfry i myślnik.\nPóźniej wejdziesz na http://nazwa.local" 0 72 "cranberry" 3>&1 1>&2 2>&3)
+  [[ "$NAZWA" =~ ^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$ ]] && break; info "Taka nazwa nie zadziała. Użyj na przykład: moja-drukarka"
+done
+
+# --- hasło do SSH ---
+while true; do
+  H1=$(whiptail --title "$T" --nocancel --passwordbox "\nWymyśl hasło do SSH, co najmniej 8 znaków. Zapamiętaj je!\nNa ekranie drukarki nigdy nie będzie potrzebne.\nPodczas pisania widać tylko gwiazdki." 12 72 3>&1 1>&2 2>&3)
+  [ ${#H1} -lt 8 ] && { info "Hasło jest za krótkie."; continue; }
+  H2=$(whiptail --title "$T" --nocancel --passwordbox "\nWpisz to samo hasło jeszcze raz." 10 72 3>&1 1>&2 2>&3)
+  [ "$H1" = "$H2" ] && break; info "Hasła się różnią."
+done
+
+# --- Wi-Fi ---
+if nmcli -t -f TYPE device | grep -qx wifi && whiptail --title "$T" --yes-button "Wybierz Wi-Fi" --no-button "Pomiń" --yesno "Połączyć z Wi-Fi? Możesz to też zrobić później na ekranie albo użyć kabla." 0 72; then
+  nmcli radio wifi on; while true; do
+    whiptail --title "$T" --infobox "Szukam sieci..." 7 40; nmcli device wifi rescan >/dev/null 2>&1; sleep 4
+    L=(); while IFS= read -r S; do [ -n "$S" ] && L+=("$S" ""); done < <(nmcli -t -e no -f SSID device wifi list | sort -u)
+    [ ${#L[@]} -eq 0 ] && { whiptail --title "$T" --yes-button "Szukaj dalej" --no-button "Pomiń" --yesno "Nie znalazłem żadnej sieci." 0 60 && continue; break; }
+    S=$(whiptail --title "$T" --cancel-button "Pomiń" --menu "Twoja sieć Wi-Fi" 0 60 12 "${L[@]}" 3>&1 1>&2 2>&3) || break
+    W=$(whiptail --title "$T" --nocancel --passwordbox "\nHasło do sieci $S" 10 60 3>&1 1>&2 2>&3)
+    whiptail --title "$T" --infobox "Łączę..." 7 40; nmcli connection delete "$S" >/dev/null 2>&1
+    if [ -n "$W" ]; then nmcli device wifi connect "$S" password "$W" >>$LOG 2>&1; else nmcli device wifi connect "$S" >>$LOG 2>&1; fi && break
+    info "Nie udało się połączyć. Sprawdź hasło."
+  done
+fi; unset W
+
+# --- ostatnie pytanie ---
+OPIS=$(lsblk -dno SIZE,MODEL "$DYSK")
+while true; do
+  X=$(whiptail --title "$T" --cancel-button "Przerwij" --inputbox "Ostatnie ostrzeżenie. Wszystko na tym dysku zniknie na zawsze:\n\n   $DYSK  $OPIS\n\nŻeby zacząć, wpisz wielkimi literami:  KASUJ" 0 72 3>&1 1>&2 2>&3) || { zakoncz; continue; }
+  [ "$X" = KASUJ ] && break
+done
+
+P="$DYSK"; [[ "$DYSK" =~ [0-9]$ ]] && P="${DYSK}p"
+{
+ set -e; exec 2>>$LOG; set -x
+ echo 2
+ for m in $(lsblk -nro MOUNTPOINT "$DYSK" | grep / || true); do umount "$m"; done
+ for s in $(lsblk -nrpo NAME,FSTYPE "$DYSK" | awk '$2=="swap"{print $1}'); do swapoff "$s" || true; done
+ wipefs -af "$DYSK" >>$LOG; sgdisk -Z "$DYSK" >>$LOG
+ sgdisk -n1:0:+1M -t1:ef02 -n2:0:+512M -t2:ef00 -n3:0:0 -t3:8300 "$DYSK" >>$LOG; partprobe "$DYSK"; udevadm settle; sleep 1; echo 6
+ mkfs.vfat -F32 -n EFI "${P}2" >>$LOG; mkfs.ext4 -qF -L system "${P}3" >>$LOG; echo 10
+ mkdir -p /cel; mount "${P}3" /cel
+ unsquashfs -f -n -d /cel /cdrom/casper/filesystem.squashfs >>$LOG & U=$!
+ set +x; CALE=$(cat /cdrom/casper/filesystem.size); while kill -0 $U 2>/dev/null; do G=$(df -k --output=used /cel | tail -1); G=$((10 + G * 60 / (CALE / 1024 + 1))); [ $G -gt 70 ] && G=70; echo $G; sleep 2; done; wait $U; set -x
+ echo 72; mkdir -p /cel/boot/efi; mount "${P}2" /cel/boot/efi
+ printf 'UUID=%s / ext4 defaults,noatime 0 1\nUUID=%s /boot/efi vfat umask=0077 0 1\n' "$(blkid -s UUID -o value ${P}3)" "$(blkid -s UUID -o value ${P}2)" > /cel/etc/fstab
+ echo "$NAZWA" > /cel/etc/hostname; printf '127.0.0.1 localhost\n127.0.1.1 %s\n::1 localhost ip6-localhost\n' "$NAZWA" > /cel/etc/hosts
+ : > /cel/etc/machine-id; cp -a /etc/NetworkManager/system-connections/. /cel/etc/NetworkManager/system-connections/
+ for m in dev proc sys run; do mount --rbind /$m /cel/$m; mount --make-rslave /cel/$m; done
+ set +x; printf 'drukarka:%s\n' "$H1" | chroot /cel chpasswd; set -x; echo 75
+ cat > /cel/etc/default/grub <<G
+GRUB_DEFAULT=0
+GRUB_TIMEOUT_STYLE=hidden
+GRUB_TIMEOUT=1
+GRUB_RECORDFAIL_TIMEOUT=1
+GRUB_DISTRIBUTOR="Cranberry OS"
+GRUB_CMDLINE_LINUX_DEFAULT="quiet loglevel=3 vt.global_cursor_default=0 consoleblank=0"
+GRUB_DISABLE_OS_PROBER=true
+G
+ chroot /cel env DEBIAN_FRONTEND=noninteractive apt-get -y purge casper >>$LOG; echo 82
+ chroot /cel update-initramfs -u >>$LOG; echo 92
+ chroot /cel grub-install --target=i386-pc "$DYSK" >>$LOG
+ [ -d /sys/firmware/efi ] && { chroot /cel grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=ubuntu --uefi-secure-boot --recheck >>$LOG || true; }
+ chroot /cel grub-install --target=x86_64-efi --efi-directory=/boot/efi --removable --no-nvram --uefi-secure-boot >>$LOG; echo 97
+ chroot /cel update-grub >>$LOG
+ chroot /cel systemctl disable instalator >>$LOG
+ sync; umount -R /cel; echo 100; touch /run/instalacja-ok
+} | whiptail --title "$T" --gauge "Instaluję. To potrwa kilka, czasem kilkanaście minut. Nie wyłączaj komputera." 8 72 0
+unset H1 H2
+[ -e /run/instalacja-ok ] || stop "instalacja się przerwała"
+info "Gotowe!\n\nWyjmij pendrive'a i naciśnij Enter. Komputer uruchomi się ponownie prosto w ekran Klippera.\n\nStrona drukarki:  http://$NAZWA.local\nSSH:  ssh drukarka@$NAZWA.local"
+systemctl reboot; sleep 60

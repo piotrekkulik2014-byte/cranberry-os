@@ -1,0 +1,16 @@
+[Unit]
+Description=Instalator
+After=multi-user.target NetworkManager.service
+ConditionKernelCommandLine=instalator
+[Service]
+Environment=LANG=pl_PL.UTF-8 TERM=linux
+ExecStart=/usr/local/sbin/instaluj
+StandardInput=tty-force
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+Restart=on-failure
+[Install]
+WantedBy=multi-user.target

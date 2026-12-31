@@ -1,0 +1,7 @@
+[Unit]
+Description=Tryb cichy
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/tryb-cichy tak
+ExecStop=/usr/local/sbin/tryb-cichy nie

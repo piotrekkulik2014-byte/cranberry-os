@@ -1,0 +1,9 @@
+// ekran i Moonraker mogą wyłączać komputer, restartować swoje usługi i ustawiać Wi-Fi
+polkit.addRule(function(a, s) {
+  if (s.user != "drukarka") return;
+  if (/^org\.freedesktop\.login1\.(power-off|reboot)/.test(a.id) || /^org\.freedesktop\.NetworkManager\./.test(a.id)) return polkit.Result.YES;
+  if (a.id == "org.freedesktop.systemd1.manage-units") {
+    var u = a.lookup("unit");  // bez nazwy to tylko pytanie Moonrakera, czy wolno
+    if (!u || /^(klipper|moonraker|ekran|kamera|tryb-cichy|plyta-usb)\.service$/.test(u)) return polkit.Result.YES;
+  }
+});

@@ -1,0 +1,9 @@
+#!/bin/bash
+# Klipper na cały ekran, a gdy włączona jest przeglądarka, to pod paskiem z zakładkami
+K=~/printer_data/config/KlipperScreen.conf
+[ -s "$K" ] || printf '[main]\nlanguage: pl\nshow_cursor: True\nuse_dpms: False\n\n[printer Drukarka]\nmoonraker_host: 127.0.0.1\nmoonraker_port: 7125\n' > "$K"
+sed -i '/^width:/d;/^height:/d' "$K"
+if [ "${PASEK:-0}" -gt 0 ]; then
+  read -r W H < <(xdpyinfo | awk '/dimensions:/{split($2,a,"x");print a[1],a[2]}'); sed -i "0,/^\[main\]/s//[main]\nwidth: $W\nheight: $((H-PASEK))/" "$K"
+fi
+cd ~/KlipperScreen && exec ~/KlipperScreen-env/bin/python screen.py -c "$K" -l ~/printer_data/logs/KlipperScreen.log

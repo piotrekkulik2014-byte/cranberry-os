@@ -1,0 +1,9 @@
+<?xml version="1.0"?>
+<openbox_config xmlns="http://openbox.org/3.4/rc">
+<focus><focusNew>yes</focusNew></focus><desktops><number>1</number><popupTime>0</popupTime></desktops>
+<keyboard/><mouse><context name="Client"><mousebind button="Left" action="Press"><action name="Focus"/><action name="Raise"/></mousebind></context></mouse>
+<applications>
+<application type="normal"><decor>no</decor><maximized>yes</maximized></application>
+<application type="dialog"><decor>no</decor></application>
+<application class="Onboard*"><maximized>no</maximized><layer>above</layer><focus>no</focus></application>
+</applications></openbox_config>

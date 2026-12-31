@@ -1,0 +1,10 @@
+[Unit]
+Description=Obraz z kamery
+After=network.target
+[Service]
+User=drukarka
+ExecStart=/usr/bin/ustreamer --device=/dev/video0 --host=127.0.0.1 --port=8080 --resolution=1280x720 --desired-fps=15 --drop-same-frames=30
+Restart=always
+RestartSec=10
+[Install]
+WantedBy=multi-user.target

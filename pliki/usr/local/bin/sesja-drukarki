@@ -1,0 +1,12 @@
+#!/bin/bash
+# jedyna sesja graficzna: menedżer okien tylko wyświetla obraz, bez ramek, krzyżyków i przesuwania
+xset s off -dpms; xsetroot -solid '#14171c' -cursor_name left_ptr
+export GTK_THEME=Adwaita:dark
+unclutter --timeout 5 --hide-on-touch --ignore-scrolling &
+if [ -e ~/.przegladarka-wlaczona ]; then
+  export PASEK=44; openbox --config-file /etc/xdg/openbox/zakladki.xml & sleep 1
+  while true; do /usr/local/share/drukarka/pasek.py; sleep 2; done
+else
+  export PASEK=0; openbox --config-file /etc/xdg/openbox/drukarka.xml & sleep 1
+  while true; do /usr/local/bin/ekran-klippera; sleep 2; done
+fi

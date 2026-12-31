@@ -1,0 +1,7 @@
+praca/
+*.iso
+*.iso.sha256
+*.log
+.DS_Store
+__pycache__/
+budowa/ca.pem

@@ -1,0 +1,14 @@
+[Unit]
+Description=Klipper
+After=network.target
+ConditionKernelCommandLine=!instalator
+[Service]
+User=drukarka
+RemainAfterExit=yes
+WorkingDirectory=/home/drukarka/klipper
+ExecStart=/home/drukarka/klippy-env/bin/python /home/drukarka/klipper/klippy/klippy.py /home/drukarka/printer_data/config/printer.cfg -I /home/drukarka/printer_data/comms/klippy.serial -l /home/drukarka/printer_data/logs/klippy.log -a /home/drukarka/printer_data/comms/klippy.sock
+Restart=always
+RestartSec=10
+Nice=-10
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,4 @@
+# nowa płyta na USB: sprawdź, czy to drukarka
+ACTION=="add", SUBSYSTEM=="tty", SUBSYSTEMS=="usb", KERNEL=="ttyUSB*|ttyACM*", TAG+="systemd", ENV{SYSTEMD_WANTS}+="plyta-usb.service"
+# jasność ekranu bez hasła
+ACTION=="add", SUBSYSTEM=="backlight", RUN+="/bin/chgrp video /sys/class/backlight/%k/brightness", RUN+="/bin/chmod g+w /sys/class/backlight/%k/brightness"

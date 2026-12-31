@@ -1,0 +1,39 @@
+#!/bin/bash
+# proste polecenia, żeby nie trzeba było znać Linuksa
+drukuje(){ curl -s -m 3 'http://127.0.0.1:7125/printer/objects/query?print_stats' | grep -qE '"state": ?"(printing|paused)"'; }
+stop(){ if drukuje; then echo "Trwa wydruk. Zrób to po nim."; exit 1; fi; }
+dodatek(){ case "$2" in wlacz) touch ~/.dodatek-$1; systemctl start $1;; wylacz) rm -f ~/.dodatek-$1; systemctl stop $1;; *) echo "drukarka $3 wlacz|wylacz"; exit;; esac; echo "Gotowe."; }
+temp(){ for h in /sys/class/hwmon/hwmon*; do case "$(cat $h/name 2>/dev/null)" in k10temp|coretemp|zenpower) echo "$(( $(cat $h/temp1_input) / 1000 ))°C"; return;; esac; done; echo "brak czujnika"; }
+case "$1" in
+ stan) cat /etc/drukarka/wersja; for u in klipper moonraker ekran nginx ssh kamera tryb-cichy; do printf '  %-12s %s\n' $u "$(systemctl is-active $u)"; done
+   echo "Adresy: $(hostname).local $(hostname -I)"; df -h / | awk 'NR==2{print "Wolne miejsce: "$4}'; echo "Procesor: $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2 | xargs), $(temp)"; free -m | awk 'NR==2{print "RAM: "$3" z "$2" MB"}';;
+ plyta) sprawdz-plyte;;
+ odlacz) stop; C=~/printer_data/config/printer.cfg; cp $C $C.kopia; sed -i '/^\[mcu\]/,/^\[/{s|^serial:.*|serial: /tmp/klipper_host_mcu|;/^baud:/d;/^restart_method:/d}' $C; systemctl restart klipper; echo "Klipper działa teraz bez drukarki. Możesz wyjąć kabel.";;
+ firmware) stop; dpkg -s gcc-arm-none-eabi >/dev/null 2>&1 || { sudo apt-get update && sudo apt-get install -y gcc-arm-none-eabi binutils-arm-none-eabi libnewlib-arm-none-eabi libusb-1.0-0-dev avr-libc gcc-avr binutils-avr avrdude dfu-util libncurses-dev; }
+   cd ~/klipper && make menuconfig && make clean && make -j"$(nproc)" && echo "Gotowe pliki są w ~/klipper/out";;
+ aktualizuj) stop; sudo apt-get update && sudo apt-get -y upgrade
+   for r in klipper moonraker KlipperScreen mainsail-config; do git -C ~/$r pull --ff-only; done
+   ~/klippy-env/bin/pip -q install -r ~/klipper/scripts/klippy-requirements.txt; (cd ~/moonraker/scripts; ~/moonraker-env/bin/pip -q install -r moonraker-requirements.txt); ~/KlipperScreen-env/bin/pip -q install -r ~/KlipperScreen/scripts/KlipperScreen-requirements.txt
+   sudo systemctl restart klipper moonraker ekran; echo "Gotowe.";;
+ kamera) dodatek kamera "$2" kamera;;
+ cicho) dodatek tryb-cichy "$2" cicho;;
+ przegladarka) case "$2" in wlacz) touch ~/.przegladarka-wlaczona;; wylacz) rm -f ~/.przegladarka-wlaczona;; *) echo "drukarka przegladarka wlacz|wylacz"; exit;; esac; systemctl restart ekran; echo "Gotowe. Wydruk nie jest przerywany.";;
+ kopia) F=~/kopia-$(date +%F-%H%M).tar.gz; tar czf "$F" -C ~/printer_data config && echo "$F";;
+ raport) F=~/raport.txt; { drukarka stan; echo; cat ~/printer_data/config/plyta.txt 2>/dev/null; echo "--- niedziałające"; systemctl --failed --no-pager --no-legend; echo "--- USB"; lsusb; ls -l /dev/serial/by-id 2>/dev/null; echo "--- dziennik"; sudo journalctl -b -p warning --no-pager | tail -n 150; echo "--- Klipper"; tail -n 80 ~/printer_data/logs/klippy.log; } > $F 2>&1; echo "Raport: $F";;
+ log) tail -n 60 ~/printer_data/logs/klippy.log;;
+ *) cat <<X
+$(cat /etc/drukarka/wersja)
+
+drukarka stan                 co działa, adres, temperatura
+drukarka plyta                znajdź drukarkę na USB i ją podłącz
+drukarka odlacz               wróć do trybu bez drukarki
+drukarka przegladarka wlacz   zakładka Internet (wylacz: usuń)
+drukarka cicho wlacz          mniej hałasu i ciepła (wylacz: pełna moc)
+drukarka kamera wlacz         obraz z kamery (wylacz)
+drukarka kopia                kopia ustawień
+drukarka raport               zbierz błędy do jednego pliku
+drukarka aktualizuj           aktualizacja, nigdy nie robi się sama
+drukarka firmware             zbuduj Klippera na płytę
+drukarka log                  ostatnie wpisy Klippera
+X
+esac
