@@ -1,8 +1,31 @@
 # Cranberry OS
 
-Mały Linux, który zamienia stary komputer w ekran drukarki 3D. Po włączeniu od razu pokazuje Klippera: bez logowania, pulpitu i okienek.
+Mały Linux, który zamienia stary komputer w ekran drukarki 3D. Po włączeniu od razu pokazuje Klippera: bez logowania i pulpitu.
+
+## Szybki start
+
+**Pobierz:** [najnowsze wydanie](https://github.com/piotrekkulik2014-byte/cranberry-os/releases/latest), plik `cranberry-os-….iso`
+
+Potrzebujesz 64-bitowego komputera, 2 GB RAM-u, 12 GB dysku i pendrive'a 4 GB.
+
+1. Nagraj plik ISO na pendrive'a programem [balenaEtcher](https://etcher.balena.io).
+2. Włącz komputer z pendrive'a i wybierz **Try without installing**.
+3. Działa? Uruchom jeszcze raz i wybierz **Install Cranberry OS**. **To kasuje cały wybrany dysk** i zaczyna się dopiero po wpisaniu `ERASE`.
+4. Dodaj drukarkę: podłącz płytę przez USB albo wejdź w **Ustawienia → Drukarki → Szukaj**.
+5. Drukuj z zakładki **Klipper** albo z innego komputera pod adresem `http://cranberry.local`.
+
+| Chcę | Gdzie |
+|---|---|
+| Internet, YouTube, OrcaSlicera | Ustawienia → Dodatki |
+| te same profile Orki co na komputerze | Ustawienia → Dodatki → [Orca Sync](https://github.com/piotrekkulik2014-byte/orca-sync) |
+| język i motyw | Ustawienia → Motyw i język |
+| aktualizację | Ustawienia → System |
 
 ![Ekran Klippera](obrazki/klipper.png)
+
+## Po co to powstało
+
+Żeby stary laptop albo komputer mógł sterować drukarką bez grzebania w Linuksie. Klipper zwykle wymaga ręcznej instalacji kilku programów. Tutaj wszystko jest gotowe zaraz po włączeniu.
 
 ## Co potrafi
 
@@ -18,17 +41,6 @@ Mały Linux, który zamienia stary komputer w ekran drukarki 3D. Po włączeniu 
 ![Ustawienia](obrazki/ustawienia.png)
 
 ![Przeglądarka](obrazki/internet.png)
-
-## Instalacja
-
-Potrzebujesz 64-bitowego komputera, 2 GB RAM-u, 12 GB dysku i pendrive'a 4 GB.
-
-1. Pobierz plik ISO z zakładki **Releases**.
-2. Nagraj go na pendrive'a: balenaEtcher albo Rufus w trybie DD.
-3. Uruchom komputer z pendrive'a i wybierz „Try without installing”.
-4. Działa? Uruchom jeszcze raz i wybierz „Install Cranberry OS”.
-
-**Instalacja kasuje cały wybrany dysk.** Zaczyna się dopiero po wpisaniu `ERASE`.
 
 ## Polecenia
 

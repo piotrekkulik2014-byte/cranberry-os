@@ -72,7 +72,9 @@ class Pasek(Gtk.Window):
         self.uwaga = self.przycisk("", lambda *_: self.pokaz_ustawienia(), "uwaga"); rzad.pack_end(self.uwaga, False, False, 0)
         rzad.pack_end(self.przycisk("input-keyboard-symbolic", self.klawiatura, "maly"), False, False, 0)
         self.connect("realize", self.miejsce); self.show_all()
-        self.ekran.connect("window-opened", lambda *_: GLib.idle_add(self.odswiez)); self.ekran.connect("active-window-changed", lambda *_: GLib.idle_add(self.odswiez))
+        self.ekran.connect("window-opened", lambda _e, w: self.nowe_okno(w)); self.zakryte = {}
+        for w in self.ekran.get_windows(): self.nowe_okno(w)
+        self.ekran.connect("active-window-changed", lambda *_: GLib.idle_add(self.odswiez))
         GLib.timeout_add(1000, self.takt); self.takt()
         for a in self.aplikacje:
             if a.start: self.pokaz(a); break
@@ -141,6 +143,27 @@ class Pasek(Gtk.Window):
         cicho("xprop", "-id", x, "-f", "_NET_WM_STRUT_PARTIAL", "32c", "-set", "_NET_WM_STRUT_PARTIAL", f"0,0,{WYS},0,0,0,0,0,0,{self.szer - 1},0,0")
         cicho("xprop", "-id", x, "-f", "_NET_WM_STRUT", "32c", "-set", "_NET_WM_STRUT", f"0,0,{WYS},0")
 
+    def nowe_okno(self, w):
+        GLib.idle_add(self.odswiez); typ = w.get_window_type()
+        if typ == Wnck.WindowType.DIALOG: w.connect("geometry-changed", self.na_srodek); self.na_srodek(w)
+        elif typ == Wnck.WindowType.NORMAL and "orca" in (w.get_class_group_name() or "").lower(): self.zakryj(w)
+
+    def na_srodek(self, w):
+        """Małe okienka rosną już po otwarciu, więc pilnujemy, żeby zostały na środku i w całości na ekranie."""
+        (x, y, sz, wy), k = w.get_geometry(), w.get_client_window_geometry(); nx, ny = max(0, (self.szer - sz) // 2), WYS + max(0, (self.wys - WYS - wy) // 2)
+        if abs(x - nx) > 2 or abs(y - ny) > 2: w.set_geometry(Wnck.WindowGravity.NORTHWEST, Wnck.WindowMoveResizeMask.X | Wnck.WindowMoveResizeMask.Y, nx - (k[0] - x), ny - (k[1] - y), sz, wy)
+
+    def zakryj(self, w):
+        """Orca sama rysuje przyciski okna (ikony usuwa polecenie orka). Niewidoczna nakładka zabiera kliknięcia w tym miejscu, razem z przesuwaniem okna."""
+        d = Gdk.Display.get_default(); d.error_trap_push() if hasattr(d, "error_trap_push") else Gdk.error_trap_push()
+        try:
+            rodzic = GdkX11.X11Window.foreign_new_for_display(d, w.get_xid()); a = Gdk.WindowAttr()
+            a.window_type, a.wclass, a.x, a.y, a.width, a.height = Gdk.WindowType.CHILD, Gdk.WindowWindowClass.INPUT_ONLY, 480, 0, self.szer - 480, 33
+            a.event_mask = Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK | Gdk.EventMask.POINTER_MOTION_MASK
+            o = Gdk.Window.new(rodzic, a, Gdk.WindowAttributesType.X | Gdk.WindowAttributesType.Y); o.show(); o.raise_(); self.zakryte = {w.get_xid(): o}
+        except (TypeError, AttributeError) as e: print("zakryj:", e)
+        finally: d.error_trap_pop_ignored() if hasattr(d, "error_trap_pop_ignored") else Gdk.error_trap_pop_ignored()
+
     def okna(self, a):
         return [w for w in self.ekran.get_windows() if a.klasa in (w.get_class_group_name() or "").lower() or a.klasa in (w.get_class_instance_name() or "").lower()]
 
@@ -164,6 +187,8 @@ class Pasek(Gtk.Window):
     def takt(self):
         self.zegar.set_text(time.strftime("%H:%M")); self.uloz_zakladki()
         t = self.komunikat(); self.uwaga.get_child().set_text(t); self.uwaga.set_visible(bool(t))
+        for w in self.ekran.get_windows():
+            if w.get_window_type() == Wnck.WindowType.DIALOG: self.na_srodek(w)
         for a in self.aplikacje:  # aplikacja startowa ma działać zawsze
             if a.start and a.proces and a.proces.poll() is not None and time.time() - a.kiedy > 5: self.uruchom(a)
         return True

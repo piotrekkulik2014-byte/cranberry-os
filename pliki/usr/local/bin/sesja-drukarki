@@ -1,8 +1,9 @@
 #!/bin/bash
-# jedyna sesja graficzna: menedżer okien tylko wyświetla obraz, bez ramek, krzyżyków i przesuwania
+# jedyna sesja graficzna: menedżer okien tylko wyświetla obraz, bez przesuwania; krzyżyk mają tylko małe okienka
 xset s off -dpms; xsetroot -solid '#17131a' -cursor_name left_ptr
 export GTK_THEME=Adwaita:dark PASEK=44
 unclutter --timeout 5 --hide-on-touch --ignore-scrolling &
+( cd /usr/local/share/drukarka && python3 -c 'import wspolne; wspolne.ramka()' )
 openbox --config-file /etc/xdg/openbox/zakladki.xml &
 for i in {1..30}; do xprop -root _NET_SUPPORTING_WM_CHECK 2>/dev/null | grep -q 0x && break; sleep .1; done
 sudo -n systemctl stop --no-block ekran-startowy

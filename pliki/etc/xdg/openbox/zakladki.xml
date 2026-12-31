@@ -1,9 +1,14 @@
 <?xml version="1.0"?>
 <openbox_config xmlns="http://openbox.org/3.4/rc">
 <focus><focusNew>yes</focusNew></focus><desktops><number>1</number><popupTime>0</popupTime></desktops>
-<keyboard/><mouse><context name="Client"><mousebind button="Left" action="Press"><action name="Focus"/><action name="Raise"/></mousebind></context></mouse>
+<theme><name>Cranberry</name><titleLayout>LC</titleLayout><keepBorder>yes</keepBorder>
+<font place="ActiveWindow"><name>Noto Sans</name><size>13</size><weight>Bold</weight></font><font place="InactiveWindow"><name>Noto Sans</name><size>13</size><weight>Bold</weight></font></theme>
+<keyboard/><mouse><context name="Client"><mousebind button="Left" action="Press"><action name="Focus"/><action name="Raise"/></mousebind></context>
+<context name="Close"><mousebind button="Left" action="Click"><action name="Close"/></mousebind></context></mouse>
 <applications>
+<!-- aplikacje: cały ekran, bez ramek -->
 <application type="normal"><decor>no</decor><maximized>yes</maximized></application>
-<application type="dialog"><decor>no</decor></application>
-<application class="Onboard*"><maximized>no</maximized><layer>above</layer><focus>no</focus></application>
+<!-- małe okienka: na środku, tylko tytuł i krzyżyk, bez przesuwania -->
+<application type="dialog"><decor>yes</decor><maximized>no</maximized><position force="yes"><x>center</x><y>center</y></position></application>
+<application class="Onboard*"><decor>no</decor><maximized>no</maximized><layer>above</layer><focus>no</focus></application>
 </applications></openbox_config>

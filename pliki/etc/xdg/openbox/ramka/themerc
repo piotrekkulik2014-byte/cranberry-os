@@ -1,0 +1,23 @@
+! Pasek z krzyżykiem nad małymi okienkami. Kolory podmienia wspolne.ramka() na wybrany motyw.
+border.width: 1
+border.color: #40334a
+padding.width: 10
+padding.height: 7
+window.client.padding.width: 0
+window.client.padding.height: 0
+window.handle.width: 0
+window.*.title.bg: flat solid
+window.*.title.bg.color: #221a27
+window.*.label.bg: parentrelative
+window.active.label.text.color: #f3e9ee
+window.inactive.label.text.color: #a18fa8
+window.label.text.justify: left
+window.*.button.*.bg: parentrelative
+window.active.button.*.image.color: #f3e9ee
+window.inactive.button.*.image.color: #a18fa8
+window.active.button.hover.bg: flat solid
+window.active.button.hover.bg.color: #d8315b
+window.active.button.hover.image.color: #ffffff
+window.active.button.pressed.bg: flat solid
+window.active.button.pressed.bg.color: #d8315b
+window.active.button.pressed.image.color: #ffffff

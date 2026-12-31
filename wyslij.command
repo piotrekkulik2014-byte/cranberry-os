@@ -32,10 +32,17 @@ PUB="cranberry namespaces=\"cranberry\" $(cut -d' ' -f1,2 "$KLUCZ.pub")"
 if [ -n "$STARY" ] && [ "$STARY" != "$PUB" ]; then echo "Klucz na tym Macu jest inny niż na GitHubie. Nic nie wysłałem."; exit 1; fi
 printf '%s\n' "$PUB" > pliki/etc/drukarka/podpis.pub; printf '%s\n' "$REPO" > pliki/etc/drukarka/repo
 
+# linki w opisie prowadzą do Twojego konta
+perl -pi -e "s#github\\.com/UZYTKOWNIK/#github.com/$JA/#g" README.md
+
 git add -A
 if git diff --cached --name-only | grep -qE '(^|/)(id_|cranberry_podpis|.*\.pem$)'; then echo "W folderze jest plik wyglądający na prywatny klucz. Nic nie wysłałem."; exit 1; fi
 git diff --cached --quiet || git commit -q -m "${1:-Cranberry OS $W}"
 git push -q -u origin main
+# ochrona: nikt, także przez pomyłkę, nie skasuje historii ani nie podmieni wydanej wersji
+ochrona(){ gh api "repos/$REPO/rulesets" --jq '.[].name' 2>/dev/null | grep -qx "$1" || printf '%s' "$2" | gh api -X POST "repos/$REPO/rulesets" --input - >/dev/null 2>&1 || echo "Nie udało się włączyć ochrony: $1"; }
+ochrona "Ochrona kodu" '{"name":"Ochrona kodu","target":"branch","enforcement":"active","conditions":{"ref_name":{"include":["~DEFAULT_BRANCH"],"exclude":[]}},"rules":[{"type":"deletion"},{"type":"non_fast_forward"}]}'
+ochrona "Ochrona wersji" '{"name":"Ochrona wersji","target":"tag","enforcement":"active","conditions":{"ref_name":{"include":["refs/tags/v*"],"exclude":[]}},"rules":[{"type":"deletion"},{"type":"update"}]}'
 if git ls-remote --exit-code --tags origin "v$W" >/dev/null 2>&1; then echo "Wydanie v$W już istnieje, wysłałem tylko zmiany w kodzie."; echo "Gotowe: https://github.com/$REPO"; exit; fi
 
 # --- podpisana aktualizacja ---

@@ -1,5 +1,14 @@
 # Zmiany
 
+## 1.2.1
+- małe okienka mają tytuł i krzyżyk, i otwierają się na środku ekranu
+- OrcaSlicer bez własnych przycisków okna, od razu w języku i motywie systemu
+- drukarki i filamenty włączone w Orce na innym komputerze włączają się też tutaj (Orca Sync)
+- Orca Sync na Cranberry OS tylko odbiera profile; wysyłanie na inne komputery wymaga dwóch zgód albo pliku ZIP
+- ostrzeżenia na ekranie Klippera znikają po 20 sekundach, błędy zostają do zamknięcia
+- przy włączaniu i wyłączaniu nie widać już napisów o sprawdzaniu dysku
+- menedżer procesów: prawdziwe nazwy procesów, numer PID i aplikacja, do której proces należy
+
 ## 1.2
 - Cranberry Start: własny program startowy zamiast GRUB-a (komputery z UEFI, bez Secure Boot), ekran ładowania i krótszy start
 - wyłączone zbędne części Linuksa; lista jest w `budowa/wylaczone.txt`, a po usunięciu z niej wiersza następna aktualizacja włącza daną część z powrotem

@@ -23,6 +23,7 @@ sed -i 's|^serial:.*PODLACZ-PLYTE.*|serial: /tmp/klipper_host_mcu|' "$C"
 echo "[4/4] Uruchamiam"
 systemctl daemon-reload; bash budowa/szybciej.sh
 if grep -q '^GRUB_DISTRIBUTOR="Cranberry OS"' /etc/default/grub; then sed -i 's/^GRUB_TIMEOUT=.*/GRUB_TIMEOUT=0/;s/^GRUB_RECORDFAIL_TIMEOUT=.*/GRUB_RECORDFAIL_TIMEOUT=3/' /etc/default/grub; grep -q "^export LC_ALL=C" /etc/default/grub || echo "export LC_ALL=C" >> /etc/default/grub; update-grub >/dev/null 2>&1 || true; fi
+[ -e $V/cichy-start ] || { update-initramfs -u >/dev/null 2>&1 && touch $V/cichy-start; }  # GRUB też ma nie pisać po ekranie
 /usr/local/sbin/szybki-start przygotuj || true
 udevadm control --reload; udevadm trigger --subsystem-match=backlight --action=add
 systemctl enable -q klipper-mcu dodatki siec-drukarek napraw.timer aktualizacja-sprawdz.timer; systemctl restart systemd-resolved polkit klipper-mcu; sleep 2; if ! resolvectl query archive.ubuntu.com >/dev/null 2>&1; then rm -f /etc/systemd/resolved.conf.d/cranberry.conf; systemctl restart systemd-resolved; echo "  Blokada niebezpiecznych stron nie działa w tej sieci, więc ją pomijam."; fi

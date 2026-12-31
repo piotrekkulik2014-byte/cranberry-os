@@ -30,6 +30,12 @@ def kolory(tekst):
     nowe = dict(zip(WZOR, MOTYWY[motyw()][2])); return re.sub("|".join(WZOR), lambda m: nowe[m[0]], tekst)
 
 
+def ramka():
+    """Pasek z krzyżykiem nad małymi okienkami, w kolorach wybranego motywu."""
+    for f in ("themerc", "close.xbm"):
+        with open("/etc/xdg/openbox/ramka/" + f, encoding="utf-8") as x: zapisz(DOM + "/.themes/Cranberry/openbox-3/" + f, kolory(x.read()))
+
+
 def wyglad_ekranu():
     """Język i jasny albo ciemny wygląd także na stronie Klippera."""
     try:

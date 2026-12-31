@@ -1,0 +1,4 @@
+#!/bin/sh
+# Sprawdzanie dysku przy starcie zostaje, ale nie pisze po ekranie. Pełny wynik jest w /run/initramfs/fsck.log.
+[ "$1" = prereqs ] && exit 0
+sed -i 's/^\([[:space:]]*logsave .*fsck .* -T .*"\$DEV"\)$/\1 >\/dev\/null/' "$DESTDIR/scripts/functions"

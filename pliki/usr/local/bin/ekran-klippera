@@ -4,4 +4,4 @@ K=~/printer_data/config/KlipperScreen.conf
 python3 -c 'import sys; sys.path.insert(0, "/usr/local/share/drukarka"); import wspolne; wspolne.ustaw_ekran()' || true
 sed -i '/^width:/d;/^height:/d' "$K"; read -r W H < <(xdpyinfo | awk '/dimensions:/{split($2,a,"x");print a[1],a[2]}')
 sed -i "0,/^\[main\]/s//[main]\nwidth: $W\nheight: $((H-${PASEK:-44}))/" "$K"
-cd ~/KlipperScreen && exec ~/KlipperScreen-env/bin/python screen.py -c "$K" -l ~/printer_data/logs/KlipperScreen.log
+cd ~/KlipperScreen && exec ~/KlipperScreen-env/bin/python /usr/local/share/drukarka/ekran_klippera.py -c "$K" -l ~/printer_data/logs/KlipperScreen.log

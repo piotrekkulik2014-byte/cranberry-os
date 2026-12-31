@@ -43,7 +43,44 @@ def wtyczka_sync():
         w.zapisz(cel + "/orca_sync.py", open(wzor).read()); wersja = re.search(r'# version = "([^"]+)"', open(wzor).read())[1]
         w.zapisz(cel + "/.install_state.json", json.dumps(dict(plugin_name="Orca Sync", enabled=True, installed_from="local", installed_version=wersja, capabilities=[{"Orca Sync": True}]), indent=2))
     u = kat + "/plugin_data/orca_sync/ustawienia.json"
-    if not os.path.exists(u): w.zapisz(u, json.dumps(dict(nazwa="Cranberry", rodzaj="moonraker", adres="127.0.0.1:7125")))
+    d = w.wczytaj_json(u, {}) or dict(nazwa="Cranberry", rodzaj="moonraker", adres="127.0.0.1:7125")
+    if d.get("rola") != "cranberry": d.update(rola="cranberry", nazwa="Cranberry" if d.get("nazwa") == "Linux" else d.get("nazwa")); w.zapisz(u, json.dumps(d, ensure_ascii=False))  # ten komputer tylko odbiera, dopóki użytkownik nie zmieni tego we wtyczce
+
+def wyglad():
+    """Orca rysuje własne przyciski okna, a tu okna się nie zmniejsza ani nie zamyka. Język i motyw ustawia tylko przy pierwszym uruchomieniu."""
+    for n in ("min", "max", "win", "close"):
+        p = f"{KAT}/resources/images/topbar_{n}.svg"
+        if os.path.exists(p): w.zapisz(p, '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 18 18"/>')
+    u = w.DOM + "/.config/OrcaSlicer/OrcaSlicer.conf"
+    if os.path.exists(u): return
+    a = dict(language="pl_PL" if w.JEZYK == "pl" else "en_US", dark_color_mode="0" if w.motyw() == "light" else "1")
+    if os.path.realpath("/etc/localtime").startswith("/usr/share/zoneinfo/Europe/"): a["region"] = "Europe"
+    w.zapisz(u, json.dumps(dict(app=a), indent=4))
+
+def wlacz_z_innych():
+    """Drukarki i filamenty włączone w Orce na innych komputerach (Orca Sync) włącza też tutaj. Każdą pozycję tylko raz, więc wyłączone ręcznie zostają wyłączone."""
+    u = w.DOM + "/.config/OrcaSlicer/OrcaSlicer.conf"; byly = w.UST + "/orca-wlaczone.json"; moj = w.wczytaj_json(w.DOM + "/.config/OrcaSlicer/orca_plugins/plugin_data/orca_sync/ustawienia.json", {}).get("id")
+    znane = set(w.wczytaj_json(byly, [])); druk, fil = set(), set()
+    for p in glob.glob(w.DOM + "/printer_data/config/orca-sync/komputer-*.json"):
+        if moj and moj in p: continue
+        try: x = json.loads(json.load(open(p, encoding="utf-8"))["dane"])["wybrane"]; druk |= set(x.get("printer") or []); fil |= set(x.get("filament") or [])
+        except (OSError, ValueError, KeyError, TypeError, AttributeError): continue
+    if not (druk | fil) - znane: return
+    try: d = json.loads(open(u, encoding="utf-8").read())
+    except (OSError, ValueError): return  # bez pewności, co jest w pliku, niczego nie zmieniamy
+    modele = d.get("models") or []; firmy = {os.path.basename(p)[:-len("_cover.png")]: os.path.basename(os.path.dirname(p)) for p in glob.glob(KAT + "/resources/profiles/*/*_cover.png")}
+    for n in sorted(druk - znane):
+        m = re.fullmatch(r"(.+) (\d\.\d+) nozzle", n)
+        if not m or m[1] not in firmy: continue
+        wpis = next((x for x in modele if x.get("model") == m[1] and x.get("vendor") == firmy[m[1]]), None)
+        if not wpis: wpis = dict(model=m[1], nozzle_diameter="", vendor=firmy[m[1]]); modele.append(wpis)
+        wpis["nozzle_diameter"] = ";".join(sorted({x for x in wpis["nozzle_diameter"].split(";") if x} | {m[2]}))
+    if modele and not d.get("presets"):  # pierwsze uruchomienie: zwykła dysza 0,4 zamiast pierwszej z listy
+        z4 = next((x["model"] for x in modele if "0.4" in x["nozzle_diameter"].split(";")), None)
+        if z4: d["presets"] = dict(machine=z4 + " 0.4 nozzle")
+    if modele: d["models"] = modele; d.setdefault("firstguide", {}).setdefault("finish", True)
+    d["filaments"] = sorted(set(d.get("filaments") or []) | (fil - znane)); shutil.copy2(u, u + ".przed-wlaczeniem")
+    w.zapisz(u, json.dumps(d, ensure_ascii=False, indent=4)); w.zapisz(byly, json.dumps(sorted(znane | druk | fil), ensure_ascii=False))
 
 def podlacz_profile():
     """Profile drukarek w Orce mają wysyłać na stały port na tym komputerze, a nie na adres, który się zmienia."""
@@ -61,7 +98,7 @@ if __name__ == "__main__":
         if co == "instaluj": sys.exit(instaluj())
         if co == "rozpakuj": sys.exit(rozpakuj(sys.argv[2], t("local file", "z pliku")))
         if co == "usun": sys.exit(usun())
-        podlacz_profile(); wtyczka_sync()
+        podlacz_profile(); wtyczka_sync(); wyglad(); os.path.exists(w.DOM + "/.dodatek-orca-sync") and wlacz_z_innych()
         if not os.path.exists("/dev/dri/renderD128") or os.path.exists(w.DOM + "/.bez-karty"): os.environ.update(WEBKIT_DISABLE_DMABUF_RENDERER="1", WEBKIT_DISABLE_COMPOSITING_MODE="1")
         os.environ.setdefault("SSL_CERT_FILE", "/etc/ssl/certs/ca-certificates.crt"); os.execvp("setpriv", ["setpriv", "--no-new-privs", KAT + "/AppRun"] + sys.argv[1:])  # Orca nie dostaje sudo
     except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as e: pisz(t(f"Installation failed: {e}", f"Instalacja nie powiodła się: {e}")); sys.exit(1)
