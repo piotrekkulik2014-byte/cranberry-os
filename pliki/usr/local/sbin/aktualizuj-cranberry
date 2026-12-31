@@ -1,0 +1,24 @@
+#!/bin/bash
+# Aktualizacja Cranberry z GitHuba: sprawdz | instaluj | cofnij. Przyjmuje tylko paczki podpisane kluczem właściciela.
+. /usr/local/share/drukarka/jezyk.sh; set -u; V=/var/lib/cranberry; S=/run/cranberry/aktualizacja.txt; mkdir -p $V /run/cranberry; chmod 755 $V
+pisz(){ t "$1" "$2" | tee $S; }
+moja(){ tr -dc '0-9.' < /etc/drukarka/wersja; }
+R=$(cat /etc/drukarka/repo 2>/dev/null); P="${CRANBERRY_ADRES:-https://github.com/$R/releases}"
+drukuje(){ curl -s -m 3 'http://127.0.0.1:7125/printer/objects/query?print_stats' | grep -qE '"state": ?"(printing|paused)"'; }
+zdrowy(){ for _ in $(seq 30); do sleep 3; systemctl is-active -q moonraker ekran nginx siec-drukarek && curl -s -m 3 http://127.0.0.1:7125/server/info | grep -q klippy && return 0; done; return 1; }
+cofnij(){ K=$(cat $V/poprzednia 2>/dev/null); [ -d "$V/$K" ] || { pisz "No previous version available." "Brak poprzedniej wersji."; return 1; }
+  while read -r f; do [ -e "$V/$K/$f" ] || rm -f "/$f"; done < "$V/$K.pliki"; cp -a "$V/$K/." /; systemctl daemon-reload; systemctl restart moonraker nginx siec-drukarek ekran; rm -f $V/poprzednia; pisz "Previous version restored: $(cat /etc/drukarka/wersja)" "Przywrócona poprzednia wersja: $(cat /etc/drukarka/wersja)"; }
+case "${1:-sprawdz}" in
+ sprawdz) [ -n "$R" ] || { pisz "No update source configured." "Nie ustawiono źródła aktualizacji."; exit 0; }
+   N=$(curl -fsS -m 20 "$P/latest/download/WERSJA" 2>/dev/null | tr -dc '0-9.'); [ -n "$N" ] || { pisz "Unable to check for updates." "Nie można sprawdzić aktualizacji."; exit 0; }
+   if [ "$N" != "$(moja)" ] && [ "$(printf '%s\n' "$N" "$(moja)" | sort -V | tail -1)" = "$N" ]; then echo "$N" > $V/dostepna; pisz "Cranberry OS $N is available" "Dostępna wersja: Cranberry OS $N"; else rm -f $V/dostepna; pisz "Your system is up to date." "System jest aktualny."; fi;;
+ instaluj) if drukuje; then pisz "Printing in progress. Update when it finishes." "Trwa wydruk. Zaktualizuj po jego zakończeniu."; exit 1; fi
+   [ -s /etc/drukarka/podpis.pub ] || { pisz "Signature key is missing." "Brak klucza podpisu."; exit 1; }
+   T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; pisz "Downloading update..." "Pobieranie aktualizacji..."
+   curl -fsSL -m 300 --max-filesize 50000000 -o "$T/a.tar.gz" "$P/latest/download/cranberry-aktualizacja.tar.gz" && curl -fsSL -m 60 -o "$T/a.sig" "$P/latest/download/cranberry-aktualizacja.tar.gz.sig" || { pisz "Download failed. Check your internet connection." "Pobieranie nie powiodło się. Sprawdź połączenie z internetem."; exit 1; }
+   ssh-keygen -Y verify -f /etc/drukarka/podpis.pub -I cranberry -n cranberry -s "$T/a.sig" < "$T/a.tar.gz" >/dev/null 2>&1 || { pisz "Invalid signature. The update was not installed." "Nieprawidłowy podpis. Aktualizacja nie została zainstalowana."; exit 1; }
+   mkdir "$T/x"; tar xzf "$T/a.tar.gz" -C "$T/x" --no-same-owner || { pisz "The update package is damaged." "Pakiet aktualizacji jest uszkodzony."; exit 1; }
+   N=$(tr -dc '0-9.' < "$T/x/WERSJA"); [ "$(printf '%s\n' "$N" "$(moja)" | sort -V | tail -1)" = "$N" ] || { pisz "The package is older than the installed version." "Pakiet jest starszy niż zainstalowana wersja."; exit 1; }
+   pisz "Installing Cranberry OS $N..." "Instalowanie Cranberry OS $N..."; if bash "$T/x/aktualizuj.sh" > $V/aktualizacja.log 2>&1 && zdrowy; then rm -f $V/dostepna; pisz "Cranberry OS $N installed." "Zainstalowano Cranberry OS $N."; else pisz "Update failed. Restoring the previous version..." "Aktualizacja nie powiodła się. Przywracanie poprzedniej wersji..."; cofnij; pisz "Update failed. The previous version was restored." "Aktualizacja nie powiodła się. Przywrócono poprzednią wersję."; exit 1; fi;;
+ cofnij) if drukuje; then pisz "Printing in progress." "Trwa wydruk."; exit 1; fi; cofnij;;
+esac

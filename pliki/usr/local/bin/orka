@@ -1,0 +1,67 @@
+#!/usr/bin/python3
+"""OrcaSlicer jako dodatek: orka instaluj | orka usun | orka (uruchom)."""
+import glob, hashlib, json, os, re, shutil, subprocess, sys, urllib.request
+sys.path.insert(0, "/usr/local/share/drukarka"); import wspolne as w
+t = w.t
+KAT = w.DOM + "/orca"; APKA = w.UST + "/aplikacje/30-orca.conf"; STAN = w.UST + "/orca-stan.txt"
+API = "https://api.github.com/repos/OrcaSlicer/OrcaSlicer/releases/latest"
+
+def pisz(x): print(x, flush=True); w.zapisz(STAN, x)
+
+def instaluj():
+    if os.uname().machine != "x86_64": pisz(t("OrcaSlicer requires an x86_64 computer.", "OrcaSlicer wymaga komputera x86_64.")); return 1
+    if shutil.disk_usage(w.DOM).free < 2.5e9: pisz(t("Not enough disk space. 2.5 GB required.", "Za mało miejsca na dysku. Wymagane 2,5 GB.")); return 1
+    pisz(t("Checking latest version...", "Sprawdzanie najnowszej wersji..."))
+    d = json.load(urllib.request.urlopen(urllib.request.Request(API, headers={"User-Agent": "cranberry-os"}), timeout=20))
+    pliki = [a for a in d["assets"] if a["name"].endswith(".AppImage") and re.search("linux", a["name"], re.I) and not re.search("aarch64|arm64", a["name"], re.I)]
+    if not pliki: pisz(t("No Linux build in the latest release.", "Najnowsze wydanie nie ma wersji dla Linuksa.")); return 1
+    a = max(pliki, key=lambda x: "2404" in x["name"]); tmp = w.DOM + "/orca.pobierane"; suma, ile, pokazano = hashlib.sha256(), 0, -1
+    with urllib.request.urlopen(a["browser_download_url"], timeout=60) as r, open(tmp, "wb") as f:
+        while k := r.read(1 << 20):
+            f.write(k); suma.update(k); ile += len(k); p = ile * 100 // a["size"]
+            if p != pokazano: pokazano = p; pisz(t(f"Downloading: {p}%", f"Pobieranie: {p}%"))
+    if ile != a["size"] or (a.get("digest") or "").startswith("sha256:") and a["digest"][7:] != suma.hexdigest(): os.remove(tmp); pisz(t("The download is damaged. Try again.", "Pobrany plik jest uszkodzony. Spróbuj ponownie.")); return 1
+    return rozpakuj(tmp, d["tag_name"])
+
+def rozpakuj(plik, wersja):
+    pisz(t("Installing...", "Instalowanie...")); nowy = w.DOM + "/orca.nowa"; shutil.rmtree(nowy, ignore_errors=True); os.makedirs(nowy); os.chmod(plik, 0o755)
+    subprocess.run([plik, "--appimage-extract"], cwd=nowy, stdout=subprocess.DEVNULL, check=True); os.remove(plik)
+    shutil.rmtree(KAT, ignore_errors=True); os.rename(nowy + "/squashfs-root", KAT); shutil.rmtree(nowy, ignore_errors=True)
+    w.zapisz(APKA, "[aplikacja]\nnazwa = Orca\npolecenie = /usr/local/bin/orka\nklasa = orca\n"); pisz(t(f"Installed: {wersja}", f"Zainstalowano: {wersja}")); return 0
+
+def usun():
+    subprocess.run(["pkill", "-f", KAT + "/"]); shutil.rmtree(KAT, ignore_errors=True)
+    for p in (APKA, STAN): os.path.exists(p) and os.remove(p)
+    print("Orca usunięta. Twoje profile zostały."); return 0
+
+def wtyczka_sync():
+    """Orca Sync: kopie i wspólne profile. Ten komputer jest wspólnym miejscem dla innych Orek w domu. Zgody dalej zatwierdza użytkownik w Orce."""
+    kat = w.DOM + "/.config/OrcaSlicer/orca_plugins"; cel = kat + "/orca_sync"; wzor = "/usr/local/share/drukarka/orca_sync.py"
+    if not os.path.exists(w.DOM + "/.dodatek-orca-sync"):
+        shutil.rmtree(cel, ignore_errors=True); return  # kopie w plugin_data zostają
+    if not os.path.exists(cel + "/orca_sync.py") or open(cel + "/orca_sync.py").read() != open(wzor).read():
+        w.zapisz(cel + "/orca_sync.py", open(wzor).read()); wersja = re.search(r'# version = "([^"]+)"', open(wzor).read())[1]
+        w.zapisz(cel + "/.install_state.json", json.dumps(dict(plugin_name="Orca Sync", enabled=True, installed_from="local", installed_version=wersja, capabilities=[{"Orca Sync": True}]), indent=2))
+    u = kat + "/plugin_data/orca_sync/ustawienia.json"
+    if not os.path.exists(u): w.zapisz(u, json.dumps(dict(nazwa="Cranberry", rodzaj="moonraker", adres="127.0.0.1:7125")))
+
+def podlacz_profile():
+    """Profile drukarek w Orce mają wysyłać na stały port na tym komputerze, a nie na adres, który się zmienia."""
+    lista = w.drukarki(); port = lista[0]["lokalny"] if len(lista) == 1 else None if lista else w.PORT
+    if not port: return
+    for p in glob.glob(w.DOM + "/.config/OrcaSlicer/user/*/machine/*.json"):
+        try:
+            d = json.load(open(p, encoding="utf-8"))
+            if d.get("print_host") and not d["print_host"].startswith(("127.", "http://127.")): d.update(print_host=f"127.0.0.1:{port}", host_type="octoprint", print_host_webui=""); w.zapisz(p, json.dumps(d, ensure_ascii=False, indent=4))
+        except (OSError, ValueError, AttributeError): pass
+
+if __name__ == "__main__":
+    co = sys.argv[1] if len(sys.argv) > 1 else ""
+    try:
+        if co == "instaluj": sys.exit(instaluj())
+        if co == "rozpakuj": sys.exit(rozpakuj(sys.argv[2], t("local file", "z pliku")))
+        if co == "usun": sys.exit(usun())
+        podlacz_profile(); wtyczka_sync()
+        if not os.path.exists("/dev/dri/renderD128") or os.path.exists(w.DOM + "/.bez-karty"): os.environ.update(WEBKIT_DISABLE_DMABUF_RENDERER="1", WEBKIT_DISABLE_COMPOSITING_MODE="1")
+        os.environ.setdefault("SSL_CERT_FILE", "/etc/ssl/certs/ca-certificates.crt"); os.execvp("setpriv", ["setpriv", "--no-new-privs", KAT + "/AppRun"] + sys.argv[1:])  # Orca nie dostaje sudo
+    except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as e: pisz(t(f"Installation failed: {e}", f"Instalacja nie powiodła się: {e}")); sys.exit(1)

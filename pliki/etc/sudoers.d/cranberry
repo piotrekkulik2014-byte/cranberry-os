@@ -1,0 +1,2 @@
+# sudo nigdy nie pyta o hasło; przeglądarka i dodatki działają bez prawa do sudo
+drukarka ALL=(ALL:ALL) NOPASSWD: ALL

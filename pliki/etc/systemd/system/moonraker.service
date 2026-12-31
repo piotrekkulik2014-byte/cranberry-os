@@ -1,7 +1,7 @@
 [Unit]
 Description=Moonraker
 After=network.target klipper.service
-ConditionKernelCommandLine=!instalator
+ConditionPathExists=!/run/instalator
 [Service]
 User=drukarka
 SupplementaryGroups=moonraker-admin

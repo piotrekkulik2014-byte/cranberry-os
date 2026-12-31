@@ -1,0 +1,14 @@
+[Unit]
+Description=Potwierdzenie szybkiego startu
+After=ekran.service
+ConditionPathExists=!/run/instalator
+ConditionKernelCommandLine=!boot=casper
+[Service]
+Type=oneshot
+ExecStartPre=/bin/sleep 15
+ExecStartPre=/usr/bin/systemctl is-active -q ekran
+ExecStart=/usr/local/sbin/szybki-start potwierdz
+Nice=15
+IOSchedulingClass=idle
+[Install]
+WantedBy=multi-user.target

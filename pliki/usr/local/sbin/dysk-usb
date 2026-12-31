@@ -1,0 +1,64 @@
+#!/usr/bin/python3
+"""Dyski USB na pliki do druku. dysk-usb lista | podlacz /dev/sdb1 [zawsze] | odlacz /dev/sdb1 | sprzataj. Niczego nie formatuje ani nie kasuje."""
+import json, os, pwd, re, subprocess, sys
+sys.path.insert(0, "/usr/local/share/drukarka"); from wspolne import t, zapisz, wczytaj_json
+GDZIE, GCODE, ZNANE = "/media/cranberry", "/home/drukarka/printer_data/gcodes", "/var/lib/cranberry/dyski.json"
+SYSTEMY = {"vfat": "uid=1000,gid=1000,umask=022,iocharset=utf8,flush", "exfat": "uid=1000,gid=1000,umask=022", "ntfs": "uid=1000,gid=1000,umask=022", "ext4": "", "ext3": "", "btrfs": ""}
+
+def p(*a): return subprocess.run(a, capture_output=True, text=True)
+
+def lista():
+    wynik = []
+    def idz(d, usb, model):
+        usb = usb or d.get("tran") == "usb"; model = (d.get("model") or "").strip() or model
+        if d.get("fstype") in SYSTEMY and usb:
+            wynik.append(dict(dysk=d["path"], nazwa=(d.get("label") or model or "USB").strip(), rozmiar=int(d["size"]), wolne=int(d.get("fsavail") or 0), system=d["fstype"], uuid=d.get("uuid") or "", gdzie=d.get("mountpoint") or "", zawsze=(d.get("uuid") or "-") in wczytaj_json(ZNANE, [])))
+        for x in d.get("children", []): idz(x, usb, model)
+    for d in json.loads(p("lsblk", "-Jbo", "PATH,SIZE,FSTYPE,LABEL,UUID,MOUNTPOINT,TRAN,MODEL,FSAVAIL").stdout or "{}").get("blockdevices", []): idz(d, False, "")
+    return [x for x in wynik if not x["gdzie"] or x["gdzie"].startswith(GDZIE)]  # nigdy dysk systemowy
+
+def podlacz(d, zawsze):
+    if zawsze and d["uuid"]: zapisz(ZNANE, json.dumps(sorted({*wczytaj_json(ZNANE, []), d["uuid"]})))
+    if d["gdzie"]: return 0, t("The drive is already in use", "Dysk jest już używany")
+    n = "USB " + (re.sub(r"[^\w -]", "", d["nazwa"]).strip()[:24] or "dysk"); baza, i = n, 2
+    while os.path.ismount(f"{GDZIE}/{n}") or os.path.exists(f"{GCODE}/{n}") and not os.path.islink(f"{GCODE}/{n}"): n = f"{baza} {i}"; i += 1
+    m = f"{GDZIE}/{n}"; os.makedirs(m, exist_ok=True); opcje = ",".join(x for x in ("nosuid,nodev,noexec,noatime", SYSTEMY[d["system"]]) if x)
+    r = p("mount", "-t", {"ntfs": "ntfs3"}.get(d["system"], d["system"]), "-o", opcje, d["dysk"], m)
+    if r.returncode: r = p("mount", "-t", {"ntfs": "ntfs3"}.get(d["system"], d["system"]), "-o", "ro," + opcje, d["dysk"], m)
+    if r.returncode: os.rmdir(m); return 1, t("The drive could not be opened. Check it on another computer", "Nie można otworzyć dysku. Sprawdź go na innym komputerze")
+    if os.path.islink(f"{GCODE}/{n}"): os.remove(f"{GCODE}/{n}")
+    os.symlink(m, f"{GCODE}/{n}"); u = pwd.getpwnam("drukarka"); os.lchown(f"{GCODE}/{n}", u.pw_uid, u.pw_gid)
+    return 0, t(f"Ready. Files are in the folder “{n}”", f"Gotowe. Pliki są w folderze „{n}”")
+
+def odlacz(d):
+    zapisz(ZNANE, json.dumps([x for x in wczytaj_json(ZNANE, []) if x != d["uuid"]]))
+    if d["gdzie"]:
+        p("sync"); r = p("umount", d["gdzie"])
+        if r.returncode: return 1, t("The drive is in use. Wait until printing finishes", "Dysk jest używany. Poczekaj na koniec wydruku")
+    sprzataj(); return 0, t("You can now remove the drive", "Możesz wyjąć dysk")
+
+def sprzataj():
+    """Po wyrwaniu dysku usuwa martwe punkty i skróty."""
+    if os.path.isdir(GDZIE):
+        for n in os.listdir(GDZIE):
+            m = f"{GDZIE}/{n}"; z = p("findmnt", "-no", "SOURCE", m).stdout.strip()
+            if z and not os.path.exists(z): p("umount", "-l", m); z = ""
+            if not z:
+                try: os.rmdir(m)
+                except OSError: pass
+    for n in os.listdir(GCODE):
+        x = f"{GCODE}/{n}"
+        if os.path.islink(x) and os.readlink(x).startswith(GDZIE) and not os.path.ismount(os.readlink(x)): os.remove(x)
+    return 0, ""
+
+co = sys.argv[1] if len(sys.argv) > 1 else "lista"
+if co == "lista": print(json.dumps(lista(), ensure_ascii=False)); sys.exit()
+if co == "sprzataj": sys.exit(sprzataj()[0])
+if co == "znane":
+    sprzataj()  # po wyłączeniu komputera zostają puste foldery po dyskach
+    for d in lista():
+        if d["zawsze"] and not d["gdzie"]: podlacz(d, False)
+    sys.exit()
+d = next((x for x in lista() if x["dysk"] == (sys.argv[2:] or [""])[0]), None)
+if not d: print(t("Drive not found", "Nie znaleziono dysku")); sys.exit(1)
+k, x = podlacz(d, "zawsze" in sys.argv) if co == "podlacz" else odlacz(d); print(x); sys.exit(k)

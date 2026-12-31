@@ -1,0 +1,5 @@
+#!/bin/bash
+# ustaw-jezyk en|pl
+case "$1" in en) L=en_US.UTF-8;; pl) L=pl_PL.UTF-8;; *) echo "ustaw-jezyk en|pl"; exit 1;; esac
+echo "$1" > /etc/drukarka/jezyk; echo "LANG=$L" > /etc/default/locale
+systemctl try-restart siec-drukarek 2>/dev/null; exit 0

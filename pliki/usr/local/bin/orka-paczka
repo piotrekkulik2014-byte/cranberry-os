@@ -1,0 +1,196 @@
+#!/usr/bin/env python3
+"""Orca Paczka: wszystkie ustawienia OrcaSlicera w jednym pliku ZIP. Windows, macOS i Linux, sam Python bez dodatków.
+
+  orca_paczka.py spakuj [plik.zip] [--bez-hasel]     orca_paczka.py rozpakuj plik.zip
+  orca_paczka.py sprawdz plik.zip                    orca_paczka.py wyslij [cranberry.local]
+Bez polecenia pokazuje menu. --folder ŚCIEŻKA wskazuje inny folder danych Orki, --tak nie zadaje pytań.
+"""
+import argparse, glob, hashlib, io, json, locale, os, re, subprocess, sys, tempfile, time, zipfile
+
+WERSJA, FORMAT, DOM = "1.1.0", 1, os.path.expanduser("~")
+# to Orka tworzy sama albo pasuje tylko do jednego komputera
+POMIN_KAT = {"cache", "log", "ota", "python", "plugins", "__pycache__"}
+POMIN = re.compile(r"(\.lock|\.nowy|\.tmp|\.DS_Store|Thumbs\.db)$|^user_backup|^orca_refresh_token|^\.install_state\.json$|machine_id$", re.I)
+POMIN_SCIEZKI = ("orca_plugins/plugin_data/orca_sync/",)  # każdy komputer ma w Orca Sync własny numer i kopie
+TAJNE = re.compile(r"(apikey|api_key|password|passwd|access_code|token|secret|printhost_user)$", re.I)
+SYSTEM = {"win32": "windows", "darwin": "macos"}.get(sys.platform, "linux")
+def jezyk():
+    if os.environ.get("ORCA_PACZKA_JEZYK"): return os.environ["ORCA_PACZKA_JEZYK"]
+    try: j = (locale.getlocale()[0] or "") + os.environ.get("LANG", "")
+    except ValueError: j = ""
+    if SYSTEM == "macos" and "pl" not in j.lower():
+        try: j = subprocess.run(["defaults", "read", "-g", "AppleLocale"], capture_output=True, text=True).stdout
+        except OSError: pass
+    return "pl" if j.lower().startswith(("pl", "polish")) else "en"
+PL = jezyk() == "pl"
+def t(en, pl): return pl if PL else en
+class Blad(Exception): pass
+
+
+def folder_orki(wskazany=None):
+    if wskazany: return os.path.abspath(os.path.expanduser(wskazany))
+    k = {"windows": [os.path.join(os.environ.get("APPDATA", DOM), "OrcaSlicer")], "macos": [DOM + "/Library/Application Support/OrcaSlicer"]}.get(SYSTEM) or [os.path.join(os.environ.get("XDG_CONFIG_HOME") or DOM + "/.config", "OrcaSlicer")] + sorted(glob.glob(DOM + "/.var/app/*OrcaSlicer/config/OrcaSlicer"))
+    return next((x for x in k if os.path.isfile(os.path.join(x, "OrcaSlicer.conf"))), k[0])
+
+def orka_dziala():
+    try:
+        if SYSTEM == "windows": return "orca-slicer.exe" in subprocess.run(["tasklist"], capture_output=True, text=True, errors="replace").stdout.lower()
+        if SYSTEM == "macos": return subprocess.run(["pgrep", "-x", "OrcaSlicer"], capture_output=True).returncode == 0
+        return subprocess.run(["pgrep", "-f", r"/bin/orca-slicer( |$)"], capture_output=True).returncode == 0
+    except OSError: return False
+
+def zapisz(plik, b):
+    os.makedirs(os.path.dirname(plik), exist_ok=True); fd, n = tempfile.mkstemp(dir=os.path.dirname(plik), suffix=".nowy")
+    with os.fdopen(fd, "wb") as f: f.write(b)
+    os.chmod(n, 0o600 if plik.endswith((".zip", ".conf")) else 0o644); os.replace(n, plik)
+
+def czytaj_conf(b):
+    """OrcaSlicer.conf to JSON, a w Windows także dopisana na końcu suma kontrolna."""
+    try: d = json.loads(re.sub(r"\n?# MD5 checksum.*", "", b.decode("utf-8-sig"), flags=re.S)); return d if isinstance(d, dict) else None
+    except ValueError: return None
+
+def bez_tajnych(x):
+    if isinstance(x, dict): return {k: bez_tajnych(v) for k, v in x.items() if not TAJNE.search(k) and k != "access_code"}
+    return [bez_tajnych(v) for v in x] if isinstance(x, list) else x
+
+
+def spakuj(folder, cel, bez_hasel=False):
+    if not os.path.isfile(os.path.join(folder, "OrcaSlicer.conf")): raise Blad(t(f"OrcaSlicer settings not found: {folder}", f"Nie znaleziono ustawień OrcaSlicera: {folder}"))
+    pliki, pominiete = {}, []
+    for kat, kk, nn in os.walk(folder):
+        if kat == folder: kk[:] = [k for k in kk if k not in POMIN_KAT and not POMIN.search(k)]
+        kk[:] = sorted(k for k in kk if k != "__pycache__" and not os.path.islink(os.path.join(kat, k)))
+        for n in sorted(nn):
+            p = os.path.join(kat, n); s = os.path.relpath(p, folder).replace(os.sep, "/")
+            if POMIN.search(n) or os.path.islink(p) or s.startswith(POMIN_SCIEZKI): continue
+            try:
+                with open(p, "rb") as f: b = f.read()
+            except OSError: pominiete.append(s); continue
+            if s == "OrcaSlicer.conf" and czytaj_conf(b) is None: raise Blad(t("OrcaSlicer.conf is damaged. Start and close OrcaSlicer, then try again", "Plik OrcaSlicer.conf jest uszkodzony. Uruchom i zamknij Orkę, potem spróbuj ponownie"))
+            if bez_hasel and n.endswith((".json", ".conf")):
+                d = czytaj_conf(b)
+                if d is not None: b = json.dumps(bez_tajnych(d), ensure_ascii=False, indent=4).encode()
+            pliki[s] = b
+    opis = dict(program="orca-paczka", format=FORMAT, wersja=WERSJA, kiedy=time.strftime("%Y-%m-%d %H:%M"), system=SYSTEM, folder=folder, dom=DOM, hasla=not bez_hasel, pliki={s: hashlib.sha256(b).hexdigest() for s, b in pliki.items()})
+    bufor = io.BytesIO()
+    with zipfile.ZipFile(bufor, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("orca-paczka.json", json.dumps(opis, ensure_ascii=False, indent=1))
+        for s, b in pliki.items(): z.writestr("dane/" + s, b)
+    zapisz(cel, bufor.getvalue()); otworz(cel); return opis, pominiete
+
+
+def bezpieczna(s): return isinstance(s, str) and s and not s.startswith("/") and "\\" not in s and "\0" not in s and not re.match("[A-Za-z]:", s) and all(x not in ("", ".", "..") for x in s.split("/"))
+
+def otworz(plik):
+    """Czyta i sprawdza całą paczkę, zanim cokolwiek zostanie zapisane."""
+    try:
+        with zipfile.ZipFile(plik) as z:
+            opis = json.loads(z.read("orca-paczka.json"))
+            if opis["program"] != "orca-paczka": raise KeyError
+            if opis["format"] > FORMAT: raise Blad(t("This package was made by a newer version. Download the current one", "Tę paczkę zrobiła nowsza wersja programu. Pobierz aktualną"))
+            if sum(i.file_size for i in z.infolist()) > 2_000_000_000: raise Blad(t("The package is too large", "Paczka jest za duża"))
+            dane = {}
+            for s, suma in opis["pliki"].items():
+                if not bezpieczna(s) or s.split("/")[0] in POMIN_KAT: raise ValueError(s)
+                dane[s] = z.read("dane/" + s)
+                if hashlib.sha256(dane[s]).hexdigest() != suma: raise ValueError(s)
+            return opis, dane
+    except (OSError, KeyError, ValueError, TypeError, AttributeError, zipfile.BadZipFile, RuntimeError): raise Blad(t("This is not a valid Orca package or the file is damaged. Nothing was changed", "To nie jest prawidłowa paczka Orki albo plik jest uszkodzony. Nic nie zostało zmienione"))
+
+def dopasuj(d, opis, folder):
+    """Zamienia ścieżki starego komputera na tutejsze i usuwa te, które tu nie istnieją."""
+    zam = [(opis["folder"], folder), (opis["dom"], DOM)]; obcy = opis["system"] != SYSTEM
+    def tekst(x):
+        for a, b in zam:
+            if x == a or x.startswith((a + "/", a + "\\")):
+                r = re.split(r"[\\/]", x[len(a):]); return b + os.sep.join(r)
+        return None if obcy and re.match(r"([A-Za-z]:[\\/]|/(Users|home|tmp|Volumes|media|mnt|var)/)", x) else x
+    def idz(x):
+        if isinstance(x, dict): return {k2: v for k, v0 in x.items() if (v := idz(v0)) is not None or v0 is None for k2 in [(tekst(k) or k)]}
+        if isinstance(x, list): return [v for v0 in x if (v := idz(v0)) is not None]
+        return tekst(x) if isinstance(x, str) else x
+    d = idz(d)
+    if obcy and isinstance(d.get("app"), dict): [d["app"].pop(k, None) for k in ("window_mainframe", "installed_networking", "network_plugin_version")]
+    return d
+
+def rozpakuj(folder, plik, kopia=True):
+    opis, dane = otworz(plik); kop = None
+    if kopia and os.path.isfile(os.path.join(folder, "OrcaSlicer.conf")):
+        kop = os.path.join(os.path.dirname(os.path.abspath(plik)) if os.access(os.path.dirname(os.path.abspath(plik)), os.W_OK) else DOM, f"orca-przed-zmiana-{time.strftime('%Y-%m-%d-%H%M%S')}.zip"); spakuj(folder, kop)
+    # profile z konta Orca Cloud Orka pokazuje dopiero po zalogowaniu, więc trafiają też do zwykłego folderu
+    c = czytaj_conf(dane.get("OrcaSlicer.conf", b"")) or {}; konto = str((c.get("app") or {}).get("preset_folder") or ""); dodane = {}
+    if konto and konto != "default":
+        for s, b in dane.items():
+            if s.startswith(f"user/{konto}/") and not s.endswith(".info"):
+                n = "user/default/" + s.split("/", 2)[2]
+                if n not in dane and not os.path.exists(os.path.join(folder, *n.split("/"))): dodane[n] = b
+    dane = {**dane, **dodane}
+    # najpierw reszta, a główne ustawienia na końcu, żeby przerwane kopiowanie nie zostawiło Orki w połowie
+    for s in sorted(dane, key=lambda s: s == "OrcaSlicer.conf"):
+        b = dane[s]
+        if s == "OrcaSlicer.conf":
+            d = czytaj_conf(b)
+            if d is None: raise Blad(t("Damaged OrcaSlicer.conf in the package", "W paczce jest uszkodzony OrcaSlicer.conf"))
+            stare = os.path.join(folder, s); tu = czytaj_conf(open(stare, "rb").read()) if os.path.exists(stare) else None
+            d = dopasuj(d, opis, folder)
+            if not opis.get("hasla") and tu: d = {**{k: v for k, v in tu.items() if TAJNE.search(k)}, **d}
+            b = json.dumps(d, ensure_ascii=False, indent="\t").encode()
+        zapisz(os.path.join(folder, *s.split("/")), b)
+    for n in ("OrcaSlicer.conf.bak",):  # stara kopia Orki mogłaby wrócić w miejsce nowych ustawień
+        if os.path.exists(os.path.join(folder, n)) and n not in dane: os.remove(os.path.join(folder, n))
+    return opis, len(dane), kop
+
+
+# ---------------------------------------------------------------- obsługa
+def podsumowanie(opis):
+    p = [s for s in opis["pliki"] if s.startswith("user/") and s.endswith(".json")]; ile = lambda k: sum(f"/{k}/" in s for s in p)
+    return t(f"Filaments: {ile('filament')}, processes: {ile('process')}, printers: {ile('machine')}, all files: {len(opis['pliki'])}", f"Filamenty: {ile('filament')}, procesy: {ile('process')}, drukarki: {ile('machine')}, wszystkich plików: {len(opis['pliki'])}")
+
+def czekaj_na_zamkniecie(tak):
+    while orka_dziala():
+        if tak: raise Blad(t("Close OrcaSlicer first", "Najpierw zamknij OrcaSlicera"))
+        input(t("Close OrcaSlicer and press Enter...", "Zamknij OrcaSlicera i naciśnij Enter..."))
+
+def domyslny_cel():
+    k = next((x for x in (DOM + "/Desktop", DOM + "/OneDrive/Desktop", DOM + "/OneDrive/Pulpit", DOM + "/Pulpit") if os.path.isdir(x)), DOM); return os.path.join(k, f"orca-ustawienia-{time.strftime('%Y-%m-%d-%H%M%S')}.zip")
+
+def wyslij(folder, adres):
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]{0,80}", adres): raise Blad(t("Invalid address", "Nieprawidłowy adres"))
+    with tempfile.TemporaryDirectory() as k:
+        p = os.path.join(k, "orca-z-komputera.zip"); opis, _x = spakuj(folder, p); print(podsumowanie(opis)); print(t("Enter the SSH password of Cranberry OS.", "Podaj hasło SSH do Cranberry OS."))
+        with open(p, "rb") as f: r = subprocess.run(["ssh", "-o", "ConnectTimeout=15", "drukarka@" + adres, "umask 077; cat > ~/orca-z-komputera.zip && orka-paczka rozpakuj ~/orca-z-komputera.zip --tak"], stdin=f)
+        if r.returncode: raise Blad(t("Transfer failed. Check the address, password and that Orca is closed on Cranberry OS", "Nie udało się przenieść. Sprawdź adres, hasło i czy Orka na Cranberry OS jest zamknięta"))
+
+def main(a=None):
+    pr = argparse.ArgumentParser(description="Orca Paczka " + WERSJA); pr.add_argument("co", nargs="?", choices=["spakuj", "rozpakuj", "sprawdz", "wyslij"]); pr.add_argument("plik", nargs="?"); pr.add_argument("--folder"); pr.add_argument("--bez-hasel", action="store_true"); pr.add_argument("--tak", action="store_true")
+    a = pr.parse_args(a); folder = folder_orki(a.folder); menu = not a.co
+    if menu:
+        print("Orca Paczka", WERSJA, "\n" + folder + "\n\n" + t("1  Pack all settings into a ZIP\n2  Unpack settings from a ZIP\n3  Send to Cranberry OS", "1  Spakuj wszystkie ustawienia do ZIP\n2  Rozpakuj ustawienia z ZIP\n3  Wyślij do Cranberry OS"))
+        a.co = {"1": "spakuj", "2": "rozpakuj", "3": "wyslij"}.get(input("\n> ").strip())
+        if not a.co: return 0
+        if a.co == "rozpakuj": a.plik = input(t("Drag the ZIP file here and press Enter: ", "Przeciągnij tu plik ZIP i naciśnij Enter: ")).strip()
+        if a.co == "wyslij": a.plik = input(t("Address [cranberry.local]: ", "Adres [cranberry.local]: ")).strip()
+    if a.co in ("rozpakuj", "sprawdz"):
+        if not a.plik: raise Blad(t("Choose a ZIP file", "Podaj plik ZIP"))
+        a.plik = a.plik.strip("\"' ") if menu else a.plik
+        if menu and SYSTEM != "windows": a.plik = re.sub(r"\\(.)", r"\1", a.plik)  # terminal dodaje ukośniki przed spacjami
+        a.plik = os.path.expanduser(a.plik); opis, _d = otworz(a.plik); print(podsumowanie(opis)); print(opis["kiedy"], opis["system"])
+        if a.co == "sprawdz": return 0
+    czekaj_na_zamkniecie(a.tak)
+    if a.co == "spakuj":
+        cel = os.path.abspath(os.path.expanduser(a.plik or domyslny_cel())); opis, pom = spakuj(folder, cel, a.bez_hasel); print(podsumowanie(opis)); [print(t("Skipped:", "Pominięto:"), s) for s in pom]; print(t("Saved:", "Zapisano:"), cel)
+        if opis["hasla"]: print(t("The file may contain printer passwords. Do not share it.", "W pliku mogą być hasła do drukarek. Nikomu go nie wysyłaj."))
+    elif a.co == "rozpakuj":
+        if not a.tak and input(t("Replace the settings on this computer? Type YES: ", "Zastąpić ustawienia na tym komputerze? Wpisz TAK: ")).strip().upper() not in ("TAK", "YES"): return 0
+        _o, ile, kop = rozpakuj(folder, a.plik); print(t(f"Done. Files restored: {ile}. Start OrcaSlicer.", f"Gotowe. Przywrócone pliki: {ile}. Uruchom OrcaSlicera."))
+        if kop: print(t("Previous settings:", "Poprzednie ustawienia:"), kop)
+    elif a.co == "wyslij": wyslij(folder, a.plik or "cranberry.local")
+    return 0
+
+if __name__ == "__main__":
+    k = 1
+    try: k = main()
+    except Blad as e: print(e, file=sys.stderr)
+    except (KeyboardInterrupt, EOFError): print()
+    if len(sys.argv) == 1 and SYSTEM == "windows": input(t("\nPress Enter to close...", "\nNaciśnij Enter, aby zamknąć..."))
+    sys.exit(k)

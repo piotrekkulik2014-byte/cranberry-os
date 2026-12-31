@@ -1,0 +1,4 @@
+#!/bin/sh
+# po nowym jądrze odśwież szybki start
+[ -x /usr/local/sbin/szybki-start ] && /usr/local/sbin/szybki-start odswiez >/dev/null 2>&1
+exit 0

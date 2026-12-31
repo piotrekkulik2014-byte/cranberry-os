@@ -1,5 +1,21 @@
 # Zmiany
 
+## 1.2
+- Cranberry Start: własny program startowy zamiast GRUB-a (komputery z UEFI, bez Secure Boot), ekran ładowania i krótszy start
+- wyłączone zbędne części Linuksa; lista jest w `budowa/wylaczone.txt`, a po usunięciu z niej wiersza następna aktualizacja włącza daną część z powrotem
+- prostszy instalator po angielsku, system po polsku albo angielsku
+- nowe Ustawienia: drukarki, sieć, ekran i dźwięk, motywy, urządzenia, dodatki, dostęp zdalny, system
+- drukarki w sieci: wyszukiwanie, stały adres `cranberry.local:7126` i samodzielne odnajdywanie po zmianie IP
+- dodatki: OrcaSlicer, menedżer procesów, narzędzia programisty
+- całe ustawienia Orki w jednym pliku ZIP: spakowanie i wczytanie w Dodatkach albo wysłanie z Maca i Windowsa
+- wtyczka Orca Sync: kopie profili i te same profile w Orce na wszystkich komputerach
+- powiadomienia o podłączonych urządzeniach, dyski USB na pliki do druku
+- samodzielne wybieranie karty dźwiękowej z głośnikami
+- wideo z pomocą karty graficznej
+- diagnostyka i naprawa co 10 minut, podpisane aktualizacje z GitHuba z powrotem do poprzedniej wersji
+- sudo bez hasła, hasło SSH zmieniane w Ustawieniach
+- szybsze budowanie ISO: baza zostaje w pamięci, od nowa robi się tylko warstwa Cranberry
+
 ## 1.1
 - menu Klippera działa bez podłączonej drukarki
 - wykrywanie płyty po wpięciu USB

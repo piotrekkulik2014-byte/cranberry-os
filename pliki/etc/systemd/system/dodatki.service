@@ -4,6 +4,7 @@ After=multi-user.target
 [Service]
 Type=oneshot
 ExecStart=/usr/local/sbin/zapisz-sprzet
+ExecStart=-/usr/local/sbin/dzwiek
 ExecStart=/bin/bash -c 'for d in kamera tryb-cichy; do [ -e /home/drukarka/.dodatek-$d ] && systemctl --no-block start $d; done; true'
 [Install]
 WantedBy=multi-user.target

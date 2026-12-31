@@ -7,7 +7,17 @@ def czytaj(p):
 cpu = czytaj("/proc/cpuinfo"); mem = re.search(r"MemTotal:\s+(\d+)", czytaj("/proc/meminfo")); mhz = czytaj("/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq")
 nazwa = re.search(r"model name\s*:\s*(.+)", cpu) or re.search(r"Model\s*:\s*(.+)", cpu)
 rdzenie = {czytaj(p) for p in glob.glob("/sys/devices/system/cpu/cpu[0-9]*/topology/core_cpus_list")}
-dane = dict(procesor=nazwa[1].strip() if nazwa else "nieznany", architektura=os.uname().machine, rdzenie=len(rdzenie) or os.cpu_count(), watki=os.cpu_count(), mhz_maks=int(mhz) // 1000 if mhz else None,
+def wlozony_ram():
+    """Rozmiar kości z opisu płyty głównej (SMBIOS, typ 17)."""
+    mb = 0
+    for f in glob.glob("/sys/firmware/dmi/entries/17-*/raw"):
+        try: b = open(f, "rb").read()
+        except OSError: continue
+        n = int.from_bytes(b[12:14], "little")
+        if n == 0x7fff and len(b) >= 32: mb += int.from_bytes(b[28:32], "little") & 0x7fffffff
+        elif n not in (0, 0xffff): mb += (n & 0x7fff) // 1024 if n & 0x8000 else n
+    return mb or None
+dane = dict(ram_zainstalowany_mb=wlozony_ram(), procesor=nazwa[1].strip() if nazwa else "nieznany", architektura=os.uname().machine, rdzenie=len(rdzenie) or os.cpu_count(), watki=os.cpu_count(), mhz_maks=int(mhz) // 1000 if mhz else None,
             ram_mb=int(mem[1]) // 1024 if mem else None, komputer=(czytaj("/sys/class/dmi/id/sys_vendor") + " " + czytaj("/sys/class/dmi/id/product_name")).strip() or czytaj("/proc/device-tree/model").strip("\0"))
 os.makedirs("/var/lib/cranberry", exist_ok=True)
 with open("/var/lib/cranberry/sprzet.json", "w", encoding="utf-8") as f: json.dump(dane, f, ensure_ascii=False, indent=1)

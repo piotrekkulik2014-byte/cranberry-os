@@ -1,0 +1,10 @@
+[Unit]
+Description=Start z pendrive'a w trybie instalacji
+DefaultDependencies=no
+Before=basic.target
+ConditionKernelCommandLine=instalator
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/touch /run/instalator
+[Install]
+WantedBy=basic.target

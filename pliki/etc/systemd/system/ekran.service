@@ -1,12 +1,14 @@
 [Unit]
 Description=Ekran drukarki
-After=systemd-user-sessions.service moonraker.service
-ConditionKernelCommandLine=!instalator
+After=dbus.service systemd-logind.service systemd-udevd.service
+ConditionPathExists=!/run/instalator
 StartLimitIntervalSec=0
 [Service]
+StartupCPUWeight=1000
+StartupIOWeight=1000
 User=drukarka
 WorkingDirectory=/home/drukarka
-PAMName=login
+PAMName=cranberry
 TTYPath=/dev/tty1
 TTYReset=yes
 TTYVHangup=yes

@@ -1,0 +1,6 @@
+[Unit]
+Description=Sprawdzanie aktualizacji
+ConditionPathExists=!/run/instalator
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/aktualizuj-cranberry sprawdz

@@ -1,0 +1,11 @@
+[Unit]
+Description=Ekran ładowania
+DefaultDependencies=no
+Conflicts=shutdown.target
+Before=sysinit.target
+ConditionPathExists=/usr/local/lib/cranberry/ekran-startowy
+[Service]
+ExecStart=/usr/local/lib/cranberry/ekran-startowy
+TimeoutStopSec=1
+[Install]
+WantedBy=sysinit.target

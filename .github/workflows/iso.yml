@@ -13,8 +13,16 @@ jobs:
       - uses: actions/checkout@v4
       - name: Zwolnij miejsce
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+      - name: Odcisk bazy
+        id: baza
+        run: sudo rm -rf praca; echo "klucz=$(sudo ./zbuduj.sh odcisk | tail -1)" >> "$GITHUB_OUTPUT"
+      - name: Baza z poprzedniej budowy
+        uses: actions/cache@v4
+        with:
+          path: pamiec
+          key: baza-${{ steps.baza.outputs.klucz }}
       - name: Zbuduj
-        run: sudo ./zbuduj.sh
+        run: sudo ./zbuduj.sh && sudo chown -R "$USER" pamiec
       - name: Wydaj
         if: startsWith(github.ref, 'refs/tags/v')
         env:

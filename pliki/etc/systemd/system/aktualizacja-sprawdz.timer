@@ -1,0 +1,8 @@
+[Unit]
+Description=Aktualizacje raz dziennie
+[Timer]
+OnBootSec=5min
+OnUnitInactiveSec=1d
+RandomizedDelaySec=20min
+[Install]
+WantedBy=timers.target

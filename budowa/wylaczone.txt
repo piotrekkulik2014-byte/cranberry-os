@@ -1,0 +1,48 @@
+# Części Linuksa, których Cranberry teraz nie używa. Nic nie jest kasowane: wystarczy usunąć stąd wiersz,
+# a przy następnej aktualizacji system sam włączy tę część z powrotem.
+# usluga NAZWA   część systemd        sterownik NAZWA   moduł jądra
+
+# konsola tekstowa, której nikt nie widzi, i dodatki GRUB-a
+usluga grub-common.service
+usluga grub-initrd-fallback.service
+usluga keyboard-setup.service
+usluga console-setup.service
+usluga setvtrgb.service
+usluga systemd-ask-password-console.path
+usluga systemd-ask-password-wall.path
+# narzędzia dla twórców jądra i dużych serwerów
+usluga sys-kernel-debug.mount
+usluga sys-kernel-tracing.mount
+usluga sys-kernel-config.mount
+usluga dev-hugepages.mount
+usluga dev-mqueue.mount
+usluga modprobe@configfs.service
+usluga modprobe@dm_mod.service
+usluga modprobe@efi_pstore.service
+usluga systemd-pstore.service
+usluga e2scrub_all.timer
+usluga e2scrub_reap.service
+usluga uuidd.socket
+usluga uuidd.service
+# programy z innych systemów (Wine, emulatory), nakładki na system, spis logowań, stare usługi
+usluga systemd-binfmt.service
+usluga proc-sys-fs-binfmt_misc.automount
+usluga proc-sys-fs-binfmt_misc.mount
+usluga systemd-sysext.socket
+usluga systemd-initctl.socket
+usluga systemd-update-utmp.service
+usluga systemd-update-utmp-runlevel.service
+usluga finalrd.service
+usluga motd-news.timer
+usluga dpkg-db-backup.timer
+# maszyny wirtualne, port drukarkowy LPT, dyskietki, brzęczyk; Bluetooth wróci, gdy dostanie obsługę w Ustawieniach
+sterownik kvm
+sterownik kvm_amd
+sterownik kvm_intel
+sterownik parport_pc
+sterownik ppdev
+sterownik lp
+sterownik floppy
+sterownik pcspkr
+sterownik btusb
+sterownik mac_hid

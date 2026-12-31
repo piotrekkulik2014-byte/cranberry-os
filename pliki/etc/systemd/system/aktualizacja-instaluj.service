@@ -1,0 +1,7 @@
+[Unit]
+Description=Instalowanie aktualizacji
+ConditionPathExists=!/run/instalator
+[Service]
+Type=oneshot
+KillMode=process
+ExecStart=/usr/local/sbin/aktualizuj-cranberry instaluj

@@ -1,0 +1,84 @@
+#!/usr/bin/python3
+"""Szuka znanych usterek i sam je naprawia. Nigdy nie przerywa wydruku i nie kasuje błędów grzania."""
+import configparser, glob, json, os, pwd, shutil, subprocess, sys, time, urllib.request
+os.environ.setdefault("HOME", "/home/drukarka"); DOM = "/home/drukarka"; os.environ["HOME"] = DOM
+sys.path.insert(0, "/usr/local/share/drukarka"); import wspolne as w
+t = w.t
+STARTOWE, WYNIK, DZIENNIK = "/usr/local/share/drukarka/startowe/", "/run/cranberry/naprawa.json", "/var/lib/cranberry/naprawy.txt"
+zrobione, uwagi = [], []
+
+def p(*a, lim=20):
+    try: return subprocess.run(a, capture_output=True, text=True, timeout=lim)
+    except (OSError, subprocess.TimeoutExpired): return subprocess.CompletedProcess(a, 1, "", "")
+def dziala(u): return p("systemctl", "is-active", "-q", u).returncode == 0
+def api(u):
+    try: return json.load(urllib.request.urlopen("http://127.0.0.1:7125" + u, timeout=4))["result"]
+    except Exception: return {}
+def wlasciciel(plik): u = pwd.getpwnam("drukarka"); os.chown(plik, u.pw_uid, u.pw_gid)
+def kopiuj(skad, dokad): os.makedirs(os.path.dirname(dokad), exist_ok=True); shutil.copy(skad, dokad); wlasciciel(dokad)
+
+drukuje = api("/printer/objects/query?print_stats").get("status", {}).get("print_stats", {}).get("state") in ("printing", "paused")
+C = DOM + "/printer_data/config/"
+
+def miejsce():
+    if shutil.disk_usage("/").free > 6e8: return
+    p("apt-get", "clean"); p("journalctl", "--vacuum-size=30M")
+    for g in (DOM + "/printer_data/logs/*.log.*", DOM + "/.cache/przegladarka/*", DOM + "/*.pobierane"):
+        for x in glob.glob(g): shutil.rmtree(x, ignore_errors=True) if os.path.isdir(x) else os.remove(x)
+    zrobione.append(t("Low disk space. Old logs and temporary files were removed", "Mało miejsca na dysku. Usunięto stare dzienniki i pliki tymczasowe"))
+    if shutil.disk_usage("/").free < 6e8: uwagi.append(t("Disk space is still low. Delete old print files or connect a USB drive", "Nadal mało miejsca na dysku. Usuń stare wydruki albo podłącz dysk USB"))
+
+def ustawienia():
+    for plik in ("printer.cfg", "moonraker.conf"):
+        x = C + plik
+        if os.path.exists(x) and os.path.getsize(x) > 20: continue
+        dobra = next((k for k in (x + ".kopia", STARTOWE + plik) if os.path.exists(k) and os.path.getsize(k) > 20), None)
+        if dobra: kopiuj(dobra, x); zrobione.append(t(f"{plik} was missing and has been restored", f"Przywrócono brakujący plik {plik}"))
+    try:
+        with open(w.EKRAN, encoding="utf-8") as f: configparser.ConfigParser(interpolation=None).read_string(f.read().partition("#~#")[0])
+    except FileNotFoundError: pass
+    except (OSError, configparser.Error, UnicodeDecodeError): os.replace(w.EKRAN, w.EKRAN + ".zepsuty"); zrobione.append(t("Display settings were damaged and have been reset", "Uszkodzone ustawienia ekranu zostały zresetowane")); p("systemctl", "restart", "ekran")
+    try: json.load(open(w.LISTA))
+    except FileNotFoundError: pass
+    except ValueError: os.replace(w.LISTA, w.LISTA + ".zepsuta"); uwagi.append(t("The printer list was damaged. Add your printer again in Settings", "Lista drukarek była uszkodzona. Dodaj drukarkę ponownie w Ustawieniach"))
+    for kat in (C, DOM + "/printer_data/gcodes", w.UST):
+        for x in glob.glob(kat + "/*"):
+            if os.stat(x).st_uid == 0: wlasciciel(x)
+
+def uslugi():
+    for u, nazwa in (("klipper-mcu", t("Klipper without printer", "Klipper bez drukarki")), ("moonraker", "Moonraker"), ("nginx", t("Web interface", "Strona drukarki")), ("siec-drukarek", t("Printer connection service", "Usługa połączeń z drukarkami")), ("avahi-daemon", t(".local address", "Adres .local")), ("NetworkManager", t("Network", "Sieć")), ("ssh", "SSH"), ("klipper", "Klipper"), ("ekran", t("Display", "Ekran"))):
+        if dziala(u) or drukuje and u in ("klipper", "moonraker"): continue
+        p("systemctl", "reset-failed", u); p("systemctl", "restart", u, lim=60); time.sleep(2)
+        (zrobione if dziala(u) else uwagi).append(f"{nazwa}: " + (t("service restarted", "usługa uruchomiona ponownie") if dziala(u) else t("service failed to start. Create a report", "usługa nie uruchamia się. Utwórz raport")))
+
+def siec():
+    if not p("ip", "route", "show", "default").stdout.strip():
+        p("nmcli", "networking", "on"); p("nmcli", "radio", "wifi", "on"); p("nmcli", "device", "wifi", "rescan"); time.sleep(8)
+        if p("ip", "route", "show", "default").stdout.strip(): zrobione.append(t("Network connection restored", "Przywrócono połączenie z siecią"))
+        else: uwagi.append(t("No network connection. Check Wi-Fi in Settings", "Brak połączenia z siecią. Sprawdź Wi-Fi w Ustawieniach")); return
+    def nazwy(): return any(p("resolvectl", "query", h, lim=8).returncode == 0 for h in ("github.com", "archive.ubuntu.com"))
+    if nazwy(): return
+    f = "/etc/systemd/resolved.conf.d/cranberry.conf"
+    if os.path.exists(f):
+        os.replace(f, "/var/lib/cranberry/blokada-stron.conf"); p("systemctl", "restart", "systemd-resolved"); time.sleep(2)
+        if nazwy(): zrobione.append(t("Unsafe website filter is not supported on this network and has been turned off", "Filtr niebezpiecznych stron nie działa w tej sieci i został wyłączony")); return
+        os.replace("/var/lib/cranberry/blokada-stron.conf", f); p("systemctl", "restart", "systemd-resolved")
+    uwagi.append(t("Connected, but no internet access. Check your router", "Połączono z siecią, ale brak internetu. Sprawdź router"))
+
+def drukarka():
+    i = api("/printer/info")
+    if i.get("state") == "error" and w.bez_drukarki() and "nable to connect" in str(i.get("state_message")):  # bez drukarki nie ma grzałek, więc restart jest bezpieczny
+        p("systemctl", "restart", "klipper-mcu", "klipper"); zrobione.append(t("Klipper restarted", "Uruchomiono ponownie Klippera")); return
+    if i.get("state") in ("error", "shutdown"): uwagi.append(t("Klipper stopped with an error. Read it before restarting: ", "Klipper zatrzymał się z błędem. Przeczytaj go przed ponownym uruchomieniem: ") + str(i.get("state_message", "")).split("\n")[0][:160])
+
+if dziala("plyta-usb") or dziala("aktualizacja-instaluj"): sys.exit()  # nie przeszkadzaj
+for f in (miejsce, ustawienia, uslugi, siec, drukarka):
+    try: f()
+    except Exception as e: uwagi.append(t(f"Check failed: {e}", f"Sprawdzenie nie powiodło się: {e}"))
+w.zapisz(WYNIK, json.dumps(dict(kiedy=time.strftime("%H:%M"), zrobione=zrobione, uwagi=uwagi), ensure_ascii=False))
+if zrobione:
+    os.makedirs("/var/lib/cranberry", exist_ok=True)
+    with open(DZIENNIK, "a", encoding="utf-8") as f: f.writelines(time.strftime("%Y-%m-%d %H:%M ") + z + "\n" for z in zrobione)
+for z in zrobione: print(t("Fixed:", "Naprawiono:"), z)
+for u in uwagi: print(t("Attention:", "Uwaga:"), u)
+if not zrobione and not uwagi: print(t("No problems found.", "Nie znaleziono problemów."))

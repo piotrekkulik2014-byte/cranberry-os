@@ -1,0 +1,7 @@
+[Unit]
+Description=Samonaprawa
+ConditionPathExists=!/run/instalator
+After=multi-user.target
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/napraw

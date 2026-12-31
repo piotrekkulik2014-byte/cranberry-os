@@ -1,8 +1,10 @@
 [Unit]
 Description=Klipper
 After=network.target
-ConditionKernelCommandLine=!instalator
+ConditionPathExists=!/run/instalator
 [Service]
+StartupCPUWeight=1000
+StartupIOWeight=1000
 User=drukarka
 RemainAfterExit=yes
 WorkingDirectory=/home/drukarka/klipper

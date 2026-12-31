@@ -1,9 +1,12 @@
 [Unit]
 Description=Klipper bez drukarki
 Before=klipper.service
-ConditionKernelCommandLine=!instalator
+ConditionPathExists=!/run/instalator
 [Service]
+StartupCPUWeight=1000
+StartupIOWeight=1000
 ExecStart=/usr/local/share/drukarka/klipper-mcu -r
+ExecStartPost=/bin/bash -c "for i in {1..50}; do [ -e /tmp/klipper_host_mcu ] && exit 0; sleep .1; done; exit 0"
 Restart=always
 RestartSec=3
 [Install]

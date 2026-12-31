@@ -1,0 +1,44 @@
+#!/bin/bash
+# Cranberry Start: płyta główna uruchamia Linuksa od razu, bez GRUB-a. GRUB zostaje ukryty jako koło zapasowe.
+#   szybki-start przygotuj   wgraj i wypróbuj przy następnym starcie
+#   szybki-start odswiez     po nowym jądrze (robi się samo)
+#   szybki-start potwierdz   przy każdym starcie (robi się samo)
+#   szybki-start wylacz      wróć do GRUB-a
+. /usr/local/share/drukarka/jezyk.sh; E=/boot/efi; C=$E/cranberry; V=/var/lib/cranberry; OPIS=$V/start.txt; mkdir -p $V
+mow(){ t "$1" "$2" | tee $OPIS; }
+nr(){ efibootmgr -v | sed -n 's/^Boot\([0-9A-F]\{4\}\)[* ].*[\\/]cranberry[\\/]start\.efi.*/\1/Ip' | head -1; } # po pliku, bo GRUB ma na płycie taką samą nazwę
+nadaje_sie(){
+  mountpoint -q $E || mount $E 2>/dev/null  # na wolnym dysku partycja startowa potrafi się spóźnić
+  [ -d /sys/firmware/efi/efivars ] || { mow "Standard boot (BIOS computer)" "Start standardowy (komputer z BIOS-em)"; return 1; }
+  mountpoint -q $E && [ -e /usr/local/lib/cranberry/start.efi ] || { mow "Standard boot. EFI partition or Cranberry Start not found" "Start standardowy. Nie znaleziono partycji EFI albo programu Cranberry Start"; return 1; }
+  if [ "$(od -An -t u1 -j4 -N1 /sys/firmware/efi/efivars/SecureBoot-* 2>/dev/null | tr -d ' ')" = 1 ]; then mow "Standard boot. Cranberry Start requires Secure Boot to be off" "Start standardowy. Cranberry Start działa przy wyłączonym Secure Boot"; return 1; fi
+}
+wgraj(){
+  set -e; local W; W=$(ls /boot/vmlinuz-* | sort -V | tail -1); W=${W#/boot/vmlinuz-}; local I=$V/initramfs; mkdir -p $I $C
+  # mały zestaw sterowników tylko do tego komputera, pełny zostaje dla GRUB-a
+  cp -r /etc/initramfs-tools/. $I/; sed -i 's/^MODULES=.*/MODULES=dep/;s/^COMPRESS=.*/COMPRESS=zstd/' $I/initramfs.conf
+  mkinitramfs -d $I -o $V/initrd.maly "$W" 2>/dev/null
+  cp $V/initrd.maly $C/initrd.now; cp "/boot/vmlinuz-$W" $C/linux.now; cp /usr/local/lib/cranberry/start.efi $C/start.now; rm -f $V/initrd.maly
+  printf 'initrd=\\cranberry\\initrd.img root=UUID=%s ro quiet loglevel=3 vt.global_cursor_default=0 consoleblank=0 cranberry.start' "$(findmnt -no UUID /)" > $C/opcje.now
+  sync -f $C; mv -f $C/initrd.now $C/initrd.img; mv -f $C/linux.now $C/linux.efi; mv -f $C/start.now $C/start.efi; mv -f $C/opcje.now $C/opcje.txt; printf 0 > $C/proby; sync -f $C; set +e
+}
+zapas(){ # GRUB na partycji EFI szuka ustawień w dwóch miejscach, zależnie od tego, jak był instalowany
+  local k; for k in $E/EFI/ubuntu $E/boot/grub; do mkdir -p $k; printf 'search.fs_uuid %s root\nset prefix=($root)/boot/grub\nconfigfile $prefix/grub.cfg\n' "$(findmnt -no UUID /)" > $k/grub.cfg; done; }
+na_probe(){ efibootmgr -q -n "$(nr)" && mow "Cranberry Start is ready and will be tested on the next startup" "Cranberry Start jest gotowy i sprawdzi się przy następnym uruchomieniu"; }
+case "$1" in
+ zapas) zapas;;
+ przygotuj) mountpoint -q $E || mount $E 2>/dev/null; mountpoint -q $E && zapas; nadaje_sie || exit 0; rm -f $V/start-wylaczony; ( wgraj ) || { mow "Standard boot. Cranberry Start could not be prepared" "Start standardowy. Nie udało się przygotować Cranberry Start"; exit 0; }
+   if [ -z "$(nr)" ]; then P=$(findmnt -no SOURCE $E); efibootmgr -q --create-only -d "/dev/$(lsblk -no PKNAME "$P")" -p "$(cat "/sys/class/block/$(basename "$P")/partition")" -L "Cranberry Start" -l '\cranberry\start.efi' || { mow "Standard boot. The firmware rejected Cranberry Start" "Start standardowy. Płyta główna odrzuciła Cranberry Start"; exit 0; }; fi
+   echo 1 > $V/start-proby; grep -q cranberry.start /proc/cmdline && mow "Cranberry Start (fast boot)" "Cranberry Start (szybki start)" || na_probe;;
+ odswiez) [ -e $C/opcje.txt ] && [ ! -e $V/start-wylaczony ] || exit 0; nadaje_sie >/dev/null && ( wgraj ) || { rm -f $C/opcje.txt; mow "Standard boot. Cranberry Start could not be updated" "Start standardowy. Nie udało się zaktualizować Cranberry Start"; };;
+ potwierdz) [ -e $V/start-wylaczony ] && exit 0; [ -e $C/opcje.txt ] || exec "$0" przygotuj; nadaje_sie || exit 0; N=$(cat $V/start-proby 2>/dev/null || echo 0); B=$(nr)
+   if grep -q cranberry.start /proc/cmdline; then
+     printf 0 > $C/proby; sync -f $C; echo 0 > $V/start-proby
+     O=$(efibootmgr | sed -n 's/^BootOrder: //p'); if [ -n "$B" ] && [ "${O%%,*}" != "$B" ]; then efibootmgr -q -o "$B,$(echo "$O" | tr ',' '\n' | grep -v "^$B$" | paste -sd,)"; fi
+     mow "Cranberry Start (fast boot)" "Cranberry Start (szybki start)"
+   elif [ -z "$B" ]; then exec "$0" przygotuj
+   elif [ "$N" -lt 3 ]; then echo $((N + 1)) > $V/start-proby; ( wgraj ) && na_probe  # pliki mogły się uszkodzić, więc wgrywają się od nowa
+   else efibootmgr -q -o "$(efibootmgr | sed -n 's/^BootOrder: //p' | tr ',' '\n' | grep -v "^$B$" | paste -sd,)"; mow "Standard boot. Cranberry Start is not supported on this computer" "Start standardowy. Ten komputer nie obsługuje Cranberry Start"; fi;;
+ wylacz) touch $V/start-wylaczony; B=$(nr); [ -n "$B" ] && efibootmgr -q -b "$B" -B; rm -f $C/opcje.txt; mow "Standard boot. Cranberry Start is off" "Start standardowy. Cranberry Start jest wyłączony";;
+ *) sed -n '2,6p' "$0"; cat $OPIS 2>/dev/null;;
+esac

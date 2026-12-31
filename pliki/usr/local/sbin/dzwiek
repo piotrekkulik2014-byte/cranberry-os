@@ -1,0 +1,21 @@
+#!/bin/bash
+# Wybiera kartę z głośnikami. W wielu laptopach (zwłaszcza AMD) pierwsza na liście jest karta HDMI, która głośników nie ma.
+# dzwiek: wybierz i włącz | dzwiek test: jeszcze zagraj | dzwiek numer N: wybierz ręcznie
+wybierz(){ local najl= pkt=-1 n p c; for c in /proc/asound/card[0-9]*; do [ -d "$c" ] || continue; n=${c##*card}; p=0
+  aplay -l 2>/dev/null | grep -qE "^card $n:|^karta $n:" || continue
+  amixer -c "$n" scontrols 2>/dev/null | grep -qE "'(Master|Speaker|Headphone|PCM)'" && p=$((p + 2))
+  amixer -c "$n" scontrols 2>/dev/null | grep -q "'Speaker" && p=$((p + 2))
+  aplay -l | grep -E "^(card|karta) $n:" | grep -qiE 'analog|speaker|ALC|usb' && p=$((p + 3))
+  [ $p -gt $pkt ] && { pkt=$p; najl=$n; }; done; echo "$najl"; }
+. /usr/local/share/drukarka/jezyk.sh; export LC_ALL=C; R=/var/lib/cranberry/karta; [ "$1" = numer ] && cat "/proc/asound/card$2/id" > $R
+STARA=$(sed -n 's/^# karta: //p' /etc/asound.conf 2>/dev/null); rm -f /etc/asound.conf  # zły wpis blokuje samo wykrywanie
+N=; [ -s $R ] && for c in /proc/asound/card[0-9]*; do [ "$(cat $c/id)" = "$(cat $R)" ] && N=${c##*card}; done; [ -n "$N" ] || N=$(wybierz)
+if [ -z "$N" ]; then t "Sound card not detected" "Nie wykryto karty dźwiękowej"; exit 1; fi
+ID=$(cat "/proc/asound/card$N/id")
+# numer karty bywa inny po każdym starcie, więc zapisuje się za każdym razem, a głośność tylko dla nowej karty
+printf '# karta: %s\ndefaults.pcm.card %s\ndefaults.ctl.card %s\n' "$ID" "$N" "$N" > /etc/asound.conf
+if [ "$STARA" != "$ID" ]; then
+  for k in Master Speaker Headphone PCM; do amixer -q -c "$N" -M sset "$k" 70% unmute 2>/dev/null; amixer -q -c "$N" sset "$k" on 2>/dev/null; done; alsactl store 2>/dev/null
+fi
+echo "$(cut -d']' -f2- /proc/asound/cards | sed -n "$((N * 2 + 1))p" | sed 's/^: *//')"
+[ "$1" = test ] && { timeout 6 speaker-test -c2 -twav -l1 >/dev/null 2>&1 && t "Test sound played" "Odtworzono dźwięk próbny" || t "Test sound failed" "Nie udało się odtworzyć dźwięku próbnego"; }; exit 0

@@ -1,0 +1,7 @@
+[Unit]
+Description=Samonaprawa co 10 minut
+[Timer]
+OnBootSec=75s
+OnUnitInactiveSec=10min
+[Install]
+WantedBy=timers.target

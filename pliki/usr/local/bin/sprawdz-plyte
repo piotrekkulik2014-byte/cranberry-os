@@ -2,6 +2,7 @@
 """Szuka płyty z Klipperem na USB. Tylko pyta, kim jest: nic nie wgrywa, nie grzeje i nie rusza silnikami."""
 import glob, json, os, re, subprocess, sys, time, urllib.request
 import serial
+sys.path.insert(0, "/usr/local/share/drukarka"); from wspolne import t
 
 DOM = "/home/drukarka/printer_data/config/"; CFG, WYNIK = DOM + "printer.cfg", DOM + "plyta.txt"
 PREDKOSCI = (230400, 250000, 115200)
@@ -33,9 +34,9 @@ def api(u):
     with urllib.request.urlopen("http://127.0.0.1:7125" + u, timeout=5) as r: return json.load(r)["result"]
 
 
-def koniec(t, kod=0):
-    print(t)
-    with open(WYNIK, "w", encoding="utf-8") as f: f.write(time.strftime("%Y-%m-%d %H:%M\n") + t + "\n")
+def koniec(x, kod=0):
+    print(x)
+    with open(WYNIK, "w", encoding="utf-8") as f: f.write(time.strftime("%Y-%m-%d %H:%M\n") + x + "\n")
     sys.exit(kod)
 
 
@@ -43,10 +44,10 @@ def main():
     samo = "--samo" in sys.argv; cfg = open(CFG, encoding="utf-8").read()
     if samo and not re.search(r"^serial:.*(klipper_host_mcu|PODLACZ)", cfg, re.M): return  # drukarka już ustawiona
     try:
-        if api("/printer/objects/query?print_stats")["status"]["print_stats"]["state"] in ("printing", "paused"): print("Trwa wydruk. Zrób to po nim."); return
+        if api("/printer/objects/query?print_stats")["status"]["print_stats"]["state"] in ("printing", "paused"): print(t("Printing in progress. Try again when it finishes.", "Trwa wydruk. Spróbuj po jego zakończeniu.")); return
     except Exception: pass
     porty = sorted(glob.glob("/dev/serial/by-id/*") or glob.glob("/dev/ttyUSB*") + glob.glob("/dev/ttyACM*"))
-    if not porty: koniec("Nie widzę płyty. Sprawdź kabel USB i czy drukarka jest włączona.", 1)
+    if not porty: koniec(t("Printer board not connected. Check the USB cable and printer power.", "Nie wykryto płyty drukarki. Sprawdź kabel USB i zasilanie drukarki."), 1)
     subprocess.run(["systemctl", "stop", "klipper"]); dobry = None
     for p in porty:
         print("Sprawdzam", p)
@@ -54,7 +55,7 @@ def main():
             if odpowiada(p, v): dobry = (p, v); break
         if dobry: break
     if not dobry:
-        subprocess.run(["systemctl", "start", "klipper"]); koniec("Widzę urządzenie USB, ale nie odpowiada jak Klipper:\n  " + "\n  ".join(porty) + "\nMoże mieć inne oprogramowanie albo nadal rozmawia z Nebulą.", 2)
+        subprocess.run(["systemctl", "start", "klipper"]); koniec(t("USB device found, but Klipper firmware is not responding:\n  ", "Wykryto urządzenie USB, ale oprogramowanie Klipper nie odpowiada:\n  ") + "\n  ".join(porty) + t("\nThe board may use different firmware or be controlled by another screen, such as Nebula Pad.", "\nPłyta może mieć inne oprogramowanie albo być sterowana przez inny ekran, na przykład Nebula Pad."), 2)
     nowa = re.sub(r"(^\[mcu\]\n)(.*?)(?=^\[|\Z)", lambda m: f"[mcu]\nserial: {dobry[0]}\nbaud: {dobry[1]}\nrestart_method: command\n\n", cfg, count=1, flags=re.M | re.S)
     with open(CFG + ".kopia", "w", encoding="utf-8") as f: f.write(cfg)
     with open(CFG, "w", encoding="utf-8") as f: f.write(nowa)
@@ -65,10 +66,10 @@ def main():
         except Exception: continue
         if info.get("state") in ("ready", "error", "shutdown"): break
     if info.get("state") == "ready":
-        m = api("/printer/objects/query?mcu")["status"]["mcu"]; koniec(f"Połączono!\nPort: {dobry[0]}\nPrędkość: {dobry[1]}\nUkład: {m.get('mcu_constants', {}).get('MCU')}\nKlipper na płycie: {m.get('mcu_version')}\nKlipper w systemie: {info.get('software_version')}")
+        m = api("/printer/objects/query?mcu")["status"]["mcu"]; koniec(f"{t('Connected', 'Połączono')}\nPort: {dobry[0]}\nBaud: {dobry[1]}\nMCU: {m.get('mcu_constants', {}).get('MCU')}\nFirmware: {m.get('mcu_version')}\nKlipper: {info.get('software_version')}")
     with open(CFG, "w", encoding="utf-8") as f: f.write(cfg)
     subprocess.run(["systemctl", "restart", "klipper"])
-    koniec(f"Płyta odpowiada ({dobry[0]}, {dobry[1]}), ale Klipper nie może z nią pracować:\n{info.get('state_message', 'brak odpowiedzi')}\n\nPoprzednie ustawienia wróciły.", 3)
+    koniec(t("The board responds, but Klipper cannot start with it. Previous settings were restored.\n", "Płyta odpowiada, ale Klipper nie może z nią pracować. Przywrócono poprzednie ustawienia.\n") + str(info.get("state_message", "")), 3)
 
 
 main()

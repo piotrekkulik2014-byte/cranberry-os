@@ -1,0 +1,6 @@
+#!/bin/bash
+# Filmy: karta graficzna rysuje obraz, a AV1 jest wyłączone, bo słabe komputery liczą go samym procesorem.
+export GST_PLUGIN_FEATURE_RANK="dav1ddec:NONE,av1dec:NONE,avdec_av1:NONE,vah264dec:MAX,vavp9dec:MAX,vavp8dec:MAX,vah265dec:MAX"
+if [ ! -e /dev/dri/renderD128 ] || [ -e ~/.bez-karty ]; then export WEBKIT_DISABLE_DMABUF_RENDERER=1; fi
+# --no-new-privs: nic z internetu nie użyje sudo
+exec setpriv --no-new-privs /usr/local/share/drukarka/przegladarka.py
