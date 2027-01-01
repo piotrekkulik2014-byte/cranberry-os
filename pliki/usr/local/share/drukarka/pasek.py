@@ -2,7 +2,7 @@
 """Pasek systemowy: zakładki z aplikacjami i szybkie ustawienia. Aplikacja to jeden plik w /etc/drukarka/aplikacje."""
 import configparser, glob, json, os, re, shlex, signal, subprocess, sys, time, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import wspolne as w_, urzadzenia
+import wspolne as w_, druk, urzadzenia
 t = w_.t
 import gi
 gi.require_version("Gtk", "3.0"); gi.require_version("Gdk", "3.0"); gi.require_version("Wnck", "3.0"); gi.require_version("GdkX11", "3.0")
@@ -39,6 +39,19 @@ def jasnosc(ile=None):
     except (IndexError, OSError, ValueError): return None
 
 
+def pamiec(pid):
+    """Ile MB zajmuje program razem z procesami, które uruchomił. Bez bibliotek wspólnych z innymi."""
+    rodzice, mb = {}, {}
+    for x in filter(str.isdigit, os.listdir("/proc")):
+        try: rodzice[int(x)] = int(open(f"/proc/{x}/stat").read().rpartition(")")[2].split()[1]); z = open(f"/proc/{x}/statm").read().split(); mb[int(x)] = (int(z[1]) - int(z[2])) * 4096 / 1048576
+        except (OSError, IndexError, ValueError): pass
+    nasze = {pid}
+    while True:
+        wiecej = {p for p, r in rodzice.items() if r in nasze} - nasze
+        if not wiecej: return round(sum(mb.get(p, 0) for p in nasze))
+        nasze |= wiecej
+
+
 class Aplikacja:
     def __init__(self, plik):
         c = configparser.ConfigParser(interpolation=None); c.read(plik, "utf-8"); a = c["aplikacja"]
@@ -71,7 +84,8 @@ class Pasek(Gtk.Window):
         rzad.pack_end(self.przycisk("emblem-system-symbolic", self.ustawienia, "maly"), False, False, 0)
         self.uwaga = self.przycisk("", lambda *_: self.pokaz_ustawienia(), "uwaga"); rzad.pack_end(self.uwaga, False, False, 0)
         rzad.pack_end(self.przycisk("input-keyboard-symbolic", self.klawiatura, "maly"), False, False, 0)
-        self.connect("realize", self.miejsce); self.show_all()
+        self.postep = self.przycisk("", self.do_klippera, "maly"); rzad.pack_end(self.postep, False, False, 0)
+        self.connect("realize", self.miejsce); self.show_all(); self.postep.hide()
         self.ekran.connect("window-opened", lambda _e, w: self.nowe_okno(w)); self.zakryte = {}
         for w in self.ekran.get_windows(): self.nowe_okno(w)
         self.ekran.connect("active-window-changed", lambda *_: GLib.idle_add(self.odswiez))
@@ -79,6 +93,7 @@ class Pasek(Gtk.Window):
         for a in self.aplikacje:
             if a.start: self.pokaz(a); break
         self.wiad, self.nr_wiad, self.gotowy = None, 0, time.monotonic(); urzadzenia.pilnuj(lambda *a: GLib.idle_add(self.urzadzenie, *a)); subprocess.Popen(["sudo", "-n", "/usr/local/sbin/dysk-usb", "znane"])
+        druk.Pilnuj(lambda s: GLib.idle_add(self.pokaz_postep, s), lambda *z: GLib.idle_add(self.o_druku, *z)).start()
 
     def uloz_zakladki(self):
         """Dodaje i usuwa zakładki, gdy pojawi się nowa aplikacja, na przykład Orca."""
@@ -89,8 +104,30 @@ class Pasek(Gtk.Window):
         self.przyciski = {}
         for a in self.aplikacje:
             if a.ukryta: continue
-            b = self.przycisk(a.nazwa, lambda _b, a=a: self.pokaz(a)); self.zakladki.pack_start(b, False, False, 0); self.przyciski[a] = b
+            b = self.przycisk(a.nazwa, lambda _b, a=a: self.pokaz(a)); a.start or self.przytrzymanie(b, a); self.zakladki.pack_start(b, False, False, 0); self.przyciski[a] = b
         self.zakladki.show_all(); self.odswiez()
+
+    def przytrzymanie(self, b, a):
+        """Przytrzymanie zakładki albo prawy przycisk myszy: propozycja zamknięcia aplikacji, żeby zwolnić pamięć."""
+        g = b.gest = Gtk.GestureLongPress.new(b); g.set_propagation_phase(Gtk.PropagationPhase.CAPTURE); g.connect("pressed", lambda g, *_: (g.set_state(Gtk.EventSequenceState.CLAIMED), self.czy_zamknac(a)))
+        b.connect("button-press-event", lambda _b, e: e.button == 3 and (self.czy_zamknac(a) or True))
+
+    def czy_zamknac(self, a):
+        o = self.okna(a)
+        if not o: self.wiadomosc(a.nazwa, t("Not running", "Nie jest uruchomiona"), "window-close-symbolic"); return
+        def zamknij(*_):  # prosimy okno o zamknięcie, więc Orca zdąży zapytać o niezapisany projekt
+            self.zamknij_wiadomosc(self.nr_wiad); self.pokaz(a); czas = GdkX11.x11_get_server_time(self.get_window())
+            for w in self.okna(a): w.close(czas)
+            GLib.timeout_add(1500, lambda: not self.okna(a) and self.do_klippera() and False)
+        self.wiadomosc(a.nazwa, t(f"Uses {pamiec(o[0].get_pid())} MB of memory", f"Zajmuje {pamiec(o[0].get_pid())} MB pamięci"), "window-close-symbolic", (t("Close", "Zamknij"), zamknij), 10)
+
+    def do_klippera(self, *_):
+        for a in self.aplikacje:
+            if a.start: self.pokaz(a); break
+
+    def pokaz_postep(self, s): self.postep.get_child().set_text(s); self.postep.set_visible(bool(s)); return False
+
+    def o_druku(self, tytul, opis, czeka): self.wiadomosc(tytul, opis, "printer-symbolic", ile=43200 if czeka else 8); return False
 
     def pokaz_ustawienia(self, *_):
         if self.panel: self.panel.destroy(); self.panel = None
@@ -190,7 +227,8 @@ class Pasek(Gtk.Window):
         for w in self.ekran.get_windows():
             if w.get_window_type() == Wnck.WindowType.DIALOG: self.na_srodek(w)
         for a in self.aplikacje:  # aplikacja startowa ma działać zawsze
-            if a.start and a.proces and a.proces.poll() is not None and time.time() - a.kiedy > 5: self.uruchom(a)
+            skonczona = a.proces and a.proces.poll() is not None  # poll sprząta też po zamkniętych aplikacjach
+            if a.start and skonczona and time.time() - a.kiedy > 5: self.uruchom(a)
         return True
 
     def klawiatura(self, *_):

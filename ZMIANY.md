@@ -1,5 +1,11 @@
 # Zmiany
 
+## 1.3
+- górny pasek pokazuje postęp druku i czas do końca, na każdej zakładce
+- wiadomość, gdy druk się skończy, stanie albo przerwie go błąd; zostaje do dotknięcia
+- nowa zakładka Kamera: obraz z kamery drukarki, który sam wraca po zerwaniu; poza zakładką nic nie pobiera
+- przytrzymanie zakładki (albo prawy przycisk myszy) pokazuje, ile pamięci zajmuje aplikacja, i pozwala ją zamknąć
+
 ## 1.2.2
 - menedżer procesów rysuje tylko to, co się zmieniło, a gdy jest na innej zakładce, nic nie liczy
 - lista procesów zaczyna się od góry, także po zmianie kolejności

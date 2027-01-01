@@ -18,6 +18,8 @@ Potrzebujesz 64-bitowego komputera, 2 GB RAM-u, 12 GB dysku i pendrive'a 4 GB.
 |---|---|
 | Internet, YouTube, OrcaSlicera | Ustawienia → Dodatki |
 | te same profile Orki co na komputerze | Ustawienia → Dodatki → [Orca Sync](https://github.com/piotrekkulik2014-byte/orca-sync) |
+| obraz z kamery drukarki | Ustawienia → Dodatki → Zakładka Kamera |
+| zamknąć aplikację i zwolnić pamięć | przytrzymaj jej zakładkę |
 | język i motyw | Ustawienia → Motyw i język |
 | aktualizację | Ustawienia → System |
 

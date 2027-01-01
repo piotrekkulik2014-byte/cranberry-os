@@ -3,7 +3,7 @@
 import glob, os, re, signal, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from wyglad import *  # noqa
 WAZNE = ("klippy.py", "moonraker", "Xorg", "pasek.py", "openbox", "systemd", "sesja-drukarki", "xinit", "klipper-mcu", "siec.py")
-ZNANE = {"klippy.py": "Klipper", "moonraker": "Moonraker", "screen.py": "KlipperScreen", "ekran_klippera.py": "KlipperScreen", "przegladarka.py": t("Browser", "Przeglądarka"), "ustawienia.py": t("Settings", "Ustawienia"), "pasek.py": t("Top bar", "Górny pasek"), "siec.py": t("Printer connections", "Połączenia z drukarkami"), "Xorg": t("Display", "Ekran"), "orca-slicer": "OrcaSlicer", "programista.py": t("Developer", "Programista"), "procesy.py": t("Processes", "Procesy")}
+ZNANE = {"klippy.py": "Klipper", "moonraker": "Moonraker", "screen.py": "KlipperScreen", "ekran_klippera.py": "KlipperScreen", "kamera.py": t("Camera", "Kamera"), "przegladarka.py": t("Browser", "Przeglądarka"), "ustawienia.py": t("Settings", "Ustawienia"), "pasek.py": t("Top bar", "Górny pasek"), "siec.py": t("Printer connections", "Połączenia z drukarkami"), "Xorg": t("Display", "Ekran"), "orca-slicer": "OrcaSlicer", "programista.py": t("Developer", "Programista"), "procesy.py": t("Processes", "Procesy")}
 
 
 STRONA = os.sysconf("SC_PAGE_SIZE")
